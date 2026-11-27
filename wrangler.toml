@@ -1,4 +1,4 @@
-name = "portfolio-paul-le-bourdon"
+name = "portfolio"
 compatibility_date = "2024-09-23"
 main = "worker.js"
 
@@ -9,10 +9,6 @@ binding = "ASSETS"
 [ai]
 binding = "AI"
 
-# Stockage des projets et des sessions : créez un namespace KV dans le tableau
-# de bord Cloudflare (Workers & Pages → KV → Create namespace), copiez son ID,
-# puis décommentez les trois lignes suivantes en collant l'ID :
-#
-# [[kv_namespaces]]
-# binding = "DB"
-# id = "COLLER_ICI_L_ID_DU_NAMESPACE"
+[[kv_namespaces]]
+binding = "DB"
+id = "3d3367e643de405bb426d55f5f3d005b"
