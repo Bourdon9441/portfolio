@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Paul le Bourdon</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="assets/paul-portrait.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body class="admin-body">
+
+  <div id="login-view" class="login-view" hidden>
+    <form id="login-form" class="login-card">
+      <h1>ESPACE ADMIN</h1>
+      <p>Portfolio — Paul le Bourdon</p>
+      <label for="password">Mot de passe</label>
+      <input id="password" type="password" required autocomplete="current-password" />
+      <p id="login-error" class="login-error" hidden></p>
+      <button type="submit">Se connecter</button>
+      <a class="login-back" href="/">Retour au site</a>
+    </form>
+  </div>
+
+  <div id="admin-view" class="admin-view" hidden>
+    <header class="admin-header">
+      <strong>ADMINISTRATION</strong>
+      <div>
+        <a href="/" target="_blank" rel="noopener">Voir le site</a>
+        <button id="logout-btn">Déconnexion</button>
+      </div>
+    </header>
+
+    <main class="admin-main">
+
+      <section class="admin-section">
+        <h2>Projets</h2>
+        <p class="admin-hint">Ajoutez, modifiez ou supprimez les projets affichés sur le site. Les changements sont visibles immédiatement.</p>
+
+        <form id="project-form" class="project-form">
+          <input type="hidden" id="project-id" />
+          <div class="form-row">
+            <div class="form-field">
+              <label for="project-name">Nom du projet *</label>
+              <input id="project-name" type="text" required maxlength="60" placeholder="BOURDON CLOUD" />
+            </div>
+            <div class="form-field">
+              <label for="project-status">Statut</label>
+              <select id="project-status">
+                <option>EN SERVICE</option>
+                <option>EN DÉVELOPPEMENT</option>
+                <option>EN COURS</option>
+                <option>CONCEPT</option>
+              </select>
+            </div>
+            <div class="form-field form-field-small">
+              <label for="project-order">Ordre</label>
+              <input id="project-order" type="number" min="1" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="project-summary">Résumé (une phrase)</label>
+            <input id="project-summary" type="text" maxlength="200" placeholder="Cloud personnel basé sur Nextcloud…" />
+          </div>
+          <div class="form-field">
+            <label for="project-description">Description (facultatif)</label>
+            <textarea id="project-description" rows="3" maxlength="500" placeholder="Objectif, détails, ce que vous avez appris…"></textarea>
+          </div>
+          <div class="form-field">
+            <label for="project-tags">Technologies (séparées par des virgules)</label>
+            <input id="project-tags" type="text" placeholder="Docker, Nextcloud, MariaDB" />
+          </div>
+          <div class="form-actions">
+            <button type="submit" id="project-submit">Ajouter le projet</button>
+            <button type="button" id="project-cancel" class="btn-secondary" hidden>Annuler la modification</button>
+          </div>
+          <p id="project-error" class="login-error" hidden></p>
+        </form>
+
+        <div id="projects-list" class="projects-list"></div>
+      </section>
+
+      <section class="admin-section">
+        <h2>Assistant IA (Bourdon AI)</h2>
+        <p class="admin-hint">L'assistant du site utilise l'API Mistral. Créez une clé gratuite sur <a href="https://console.mistral.ai/" target="_blank" rel="noopener">console.mistral.ai</a> puis collez-la ici. Elle reste sur le serveur et n'est jamais visible des visiteurs.</p>
+        <form id="settings-form" class="project-form">
+          <div class="form-field">
+            <label for="setting-key">Clé API Mistral</label>
+            <input id="setting-key" type="password" placeholder="Sk-…" autocomplete="off" />
+            <p id="key-status" class="key-status"></p>
+          </div>
+          <div class="form-field">
+            <label for="setting-password">Nouveau mot de passe admin (facultatif, 8 caractères minimum)</label>
+            <input id="setting-password" type="password" autocomplete="new-password" placeholder="Laisser vide pour ne pas changer" />
+          </div>
+          <div class="form-actions">
+            <button type="submit">Enregistrer</button>
+          </div>
+          <p id="settings-msg" class="settings-msg"></p>
+        </form>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="js/admin.js"></script>
+</body>
+</html>

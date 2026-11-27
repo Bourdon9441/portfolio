@@ -1,0 +1,16 @@
+{
+  "name": "portfolio-paul-le-bourdon",
+  "version": "1.0.0",
+  "description": "Portfolio personnel de Paul le Bourdon — site public, espace admin et assistant IA",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js && node test-cloudflare.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

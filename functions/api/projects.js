@@ -1,0 +1,33 @@
+import { json, isAdmin, getProjects, saveProjects, normalizeTags } from '../lib/store.js';
+
+export async function onRequestGet({ env }) {
+  const projects = await getProjects(env);
+  return json({ projects: [...projects].sort((a, b) => (a.order || 0) - (b.order || 0)) });
+}
+
+export async function onRequestPost({ request, env }) {
+  if (!(await isAdmin(request, env))) return json({ error: 'Non autorisé.' }, 401);
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return json({ error: 'Requête invalide.' }, 400);
+  }
+  if (!body || !body.name || !String(body.name).trim()) {
+    return json({ error: 'Le nom du projet est obligatoire.' }, 400);
+  }
+  const projects = await getProjects(env);
+  const maxOrder = projects.reduce((m, p) => Math.max(m, p.order || 0), 0);
+  const project = {
+    id: crypto.randomUUID(),
+    name: String(body.name).trim(),
+    status: String(body.status || 'CONCEPT').trim(),
+    summary: String(body.summary || '').trim(),
+    description: String(body.description || '').trim(),
+    tags: normalizeTags(body.tags),
+    order: body.order !== undefined && body.order !== '' && Number.isFinite(+body.order) ? +body.order : maxOrder + 1
+  };
+  projects.push(project);
+  await saveProjects(env, projects);
+  return json({ project }, 201);
+}
