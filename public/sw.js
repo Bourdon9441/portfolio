@@ -1,12 +1,14 @@
-const CACHE = 'portfolio-v1';
+const CACHE = 'portfolio-v2';
 const SHELL = [
   '/',
+  '/login',
+  '/compte',
   '/admin',
   '/css/style.css',
-  '/css/admin.css',
   '/js/site.js',
+  '/js/login.js',
+  '/js/compte.js',
   '/js/admin.js',
-  '/js/chat.js',
   '/js/sw-register.js',
   '/manifest.webmanifest',
   '/assets/paul.jpg',

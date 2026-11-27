@@ -1,4 +1,4 @@
-import { json, isAdmin, getProjects, saveProjects, normalizeTags } from '../lib/store.js';
+import { json, getCurrentUser, getProjects, saveProjects, normalizeTags } from '../lib/store.js';
 
 export async function onRequestGet({ env }) {
   const projects = await getProjects(env);
@@ -6,7 +6,8 @@ export async function onRequestGet({ env }) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!(await isAdmin(request, env))) return json({ error: 'Non autorisé.' }, 401);
+  const user = await getCurrentUser(request, env);
+  if (!user || user.role !== 'admin') return json({ error: 'Non autorisé.' }, 401);
   let body;
   try {
     body = await request.json();

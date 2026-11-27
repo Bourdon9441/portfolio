@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connexion — Paul le Bourdon</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#101827" />
+  <link rel="icon" href="assets/favicon-64.png" type="image/png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/pwa-icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="auth-body">
+
+  <header class="page-header">
+    <a class="brand" href="/">PAUL LE BOURDON</a>
+    <div class="page-header-actions">
+      <a href="/">Retour au site</a>
+    </div>
+  </header>
+
+  <div class="login-wrap">
+    <div class="login-card">
+      <h1>CONNEXION</h1>
+      <p class="login-sub">Espace réservé : créez un compte pour m'écrire et partager des fichiers, ou connectez-vous.</p>
+
+      <div class="tabs">
+        <button type="button" id="tab-login" class="active">Se connecter</button>
+        <button type="button" id="tab-register">Créer un compte</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <label for="login-username">Nom d'utilisateur</label>
+        <input id="login-username" type="text" required autocomplete="username" />
+        <label for="login-password">Mot de passe</label>
+        <input id="login-password" type="password" required autocomplete="current-password" />
+        <p id="login-error" class="form-error" hidden></p>
+        <button type="submit" class="btn">Se connecter</button>
+      </form>
+
+      <form id="register-form" class="auth-form" hidden>
+        <label for="reg-username">Choisir un nom d'utilisateur</label>
+        <input id="reg-username" type="text" required minlength="3" maxlength="20" autocomplete="username" />
+        <label for="reg-password">Choisir un mot de passe</label>
+        <input id="reg-password" type="password" required minlength="6" autocomplete="new-password" />
+        <p style="color:#8B97AC;font-size:13px;margin-top:14px;">Avec un compte, vous pouvez m'écrire des messages et m'envoyer des fichiers. Rien d'autre.</p>
+        <p id="register-error" class="form-error" hidden></p>
+        <button type="submit" class="btn">Créer mon compte</button>
+      </form>
+
+      <a class="login-back" href="/">← Retour au portfolio</a>
+    </div>
+  </div>
+
+  <script src="js/login.js"></script>
+  <script src="js/sw-register.js"></script>
+</body>
+</html>

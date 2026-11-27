@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mon espace — Paul le Bourdon</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#101827" />
+  <link rel="icon" href="assets/favicon-64.png" type="image/png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="auth-body">
+
+  <header class="page-header">
+    <a class="brand" href="/">PAUL LE BOURDON</a>
+    <div class="page-header-actions">
+      <span id="whoami" class="badge-role user"></span>
+      <a href="/">Le site</a>
+      <button id="logout-btn">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="panel-main">
+    <h1 class="panel-title">Mon espace</h1>
+    <p class="panel-sub">Écrivez-moi un message ou partagez-moi un fichier — je suis le seul à les voir.</p>
+
+    <section class="card">
+      <h2>Discussion avec Paul</h2>
+      <p class="card-hint">Vos messages et ses réponses apparaissent ici.</p>
+      <div id="thread" class="thread"></div>
+      <form id="msg-form" class="msg-form">
+        <textarea id="msg-text" rows="2" maxlength="2000" placeholder="Écrire un message à Paul…" required></textarea>
+        <button type="submit" class="btn">Envoyer</button>
+      </form>
+      <p id="msg-info" class="form-error" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Partager un fichier</h2>
+      <p class="card-hint">15 Mo maximum par fichier. Seul Paul peut le télécharger.</p>
+      <form id="file-form">
+        <div class="field">
+          <label for="file-input">Fichier à partager</label>
+          <input id="file-input" type="file" required />
+        </div>
+        <div class="field">
+          <label for="file-note">Petit mot avec le fichier (facultatif)</label>
+          <input id="file-note" type="text" maxlength="300" placeholder="Ex. : voici le document dont on a parlé" />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn">Envoyer le fichier</button>
+        </div>
+        <p id="file-info" class="form-error" hidden></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Mes fichiers partagés</h2>
+      <div id="my-files" class="list"></div>
+    </section>
+  </main>
+
+  <script src="js/compte.js"></script>
+  <script src="js/sw-register.js"></script>
+</body>
+</html>

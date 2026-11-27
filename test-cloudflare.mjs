@@ -1,182 +1,266 @@
-import { execSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
+import worker from './worker.js';
 
-const TMP = '/tmp/cftest';
-fs.rmSync(TMP, { recursive: true, force: true });
-fs.mkdirSync(TMP, { recursive: true });
-execSync(`cp -r /workspace/portfolio/functions ${TMP}/functions`);
-execSync(`cp /workspace/portfolio/worker.js ${TMP}/worker.js`);
-fs.writeFileSync(path.join(TMP, 'package.json'), JSON.stringify({ type: 'module' }));
+const BASE = 'https://portfolio.example.com';
+let passed = 0;
+let failed = 0;
 
-const { login, logout, session, projectsList, projectsCreate, projectUpdate, projectDelete, settingsGet, settingsPost, chat } = await importTests();
-
-async function importTests() {
-  const loginMod = await import(path.join(TMP, 'functions/api/login.js'));
-  const logoutMod = await import(path.join(TMP, 'functions/api/logout.js'));
-  const sessionMod = await import(path.join(TMP, 'functions/api/session.js'));
-  const projectsMod = await import(path.join(TMP, 'functions/api/projects.js'));
-  const projectMod = await import(path.join(TMP, 'functions/api/projects/[id].js'));
-  const settingsMod = await import(path.join(TMP, 'functions/api/settings.js'));
-  const chatMod = await import(path.join(TMP, 'functions/api/chat.js'));
-  return {
-    login: loginMod.onRequestPost,
-    logout: logoutMod.onRequestPost,
-    session: sessionMod.onRequestGet,
-    projectsList: projectsMod.onRequestGet,
-    projectsCreate: projectsMod.onRequestPost,
-    projectUpdate: projectMod.onRequestPut,
-    projectDelete: projectMod.onRequestDelete,
-    settingsGet: settingsMod.onRequestGet,
-    settingsPost: settingsMod.onRequestPost,
-    chat: chatMod.onRequestPost
-  };
-}
-
-function makeKV() {
-  const map = new Map();
-  return {
-    async get(key) { return map.has(key) ? map.get(key) : null; },
-    async put(key, value) { map.set(key, value); },
-    async delete(key) { map.delete(key); }
-  };
+function check(name, condition, extra) {
+  if (condition) {
+    passed++;
+    console.log('  ok - ' + name);
+  } else {
+    failed++;
+    console.log('  FAIL - ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''));
+  }
 }
 
 function makeEnv() {
+  const store = new Map();
   return {
-    DB: makeKV(),
-    AI: {
-      async run(model, options) {
-        if (!model.includes('llama')) throw new Error('modèle inconnu');
-        return { response: 'Réponse simulée de Workers AI à : ' + options.messages[options.messages.length - 1].content.slice(0, 40) };
+    DB: {
+      async get(key) {
+        return store.has(key) ? store.get(key) : null;
+      },
+      async put(key, value) {
+        store.set(key, String(value));
+      },
+      async delete(key) {
+        store.delete(key);
+      }
+    },
+    ASSETS: {
+      async fetch(request) {
+        return new Response('ASSET:' + new URL(request.url).pathname, { status: 200 });
       }
     }
   };
 }
 
-function req(method, path, body, cookie) {
-  return new Request('https://paul.example' + path, {
-    method,
-    headers: Object.assign({ 'Content-Type': 'application/json' }, cookie ? { Cookie: cookie } : {}),
-    body: body ? JSON.stringify(body) : undefined
+async function call(env, path, options = {}) {
+  const res = await worker.fetch(new Request(BASE + path, options), env);
+  let data = null;
+  const type = res.headers.get('content-type') || '';
+  if (type.includes('application/json')) data = await res.json().catch(() => null);
+  else data = await res.text().catch(() => null);
+  return { status: res.status, data, res };
+}
+
+function cookieFrom(result) {
+  const cookies = result.res.headers.getSetCookie ? result.res.headers.getSetCookie() : [];
+  for (const c of cookies) {
+    if (c.startsWith('session=')) return c.split(';')[0];
+  }
+  return null;
+}
+
+async function main() {
+  console.log('# Public (Cloudflare Workers)');
+  let env = makeEnv();
+  let r = await call(env, '/api/session');
+  check('session anonyme => loggedIn false', r.status === 200 && r.data.loggedIn === false, r.data);
+  r = await call(env, '/api/projects');
+  check('projets publics visibles', r.status === 200 && r.data.projects.length >= 6, r.status);
+  r = await call(env, '/api/messages');
+  check('messages sans compte => 401', r.status === 401);
+  r = await call(env, '/api/files');
+  check('fichiers sans compte => 401', r.status === 401);
+  r = await call(env, '/api/users');
+  check('comptes sans connexion => 401', r.status === 401);
+  r = await call(env, '/');
+  check('assets statiques servis', r.status === 200 && r.data === 'ASSET:/', r.data);
+  r = await call(env, '/admin');
+  check('page admin => assets', r.status === 200 && r.data === 'ASSET:/admin');
+  r = await call(env, '/api/inconnu');
+  check('route API inconnue => 404', r.status === 404);
+
+  let noKv = makeEnv();
+  noKv.DB = undefined;
+  r = await call(noKv, '/api/session');
+  check('KV absent => 503 explicite', r.status === 503 && r.data.notConfigured === true, r.status);
+
+  console.log('# Inscription / connexion visiteur');
+  r = await call(env, '/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'vi siteur', password: 'motdepasse' })
   });
+  check("nom d'utilisateur invalide => 400", r.status === 400);
+  r = await call(env, '/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'visiteur', password: 'motdepasse' })
+  });
+  check('inscription visiteur ok', r.status === 200 || r.status === 201, r.data);
+  r = await call(env, '/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'VISITEUR', password: 'motdepasse' })
+  });
+  check('doublon refuse => 409', r.status === 409, r.status);
+  r = await call(env, '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'visiteur', password: 'mauvais' })
+  });
+  check('mauvais mot de passe => 401', r.status === 401);
+  r = await call(env, '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'visiteur', password: 'motdepasse' })
+  });
+  check('connexion visiteur + role user', r.status === 200 && r.data.role === 'user', r.data);
+  const userCookie = cookieFrom(r);
+  check('cookie de session emis', Boolean(userCookie));
+  const userHeaders = { Cookie: userCookie, 'Content-Type': 'application/json' };
+
+  console.log('# Permissions visiteur');
+  r = await call(env, '/api/session', { headers: { Cookie: userCookie } });
+  check('session visiteur reconnue', r.data.loggedIn === true && r.data.username === 'visiteur' && r.data.role === 'user', r.data);
+  r = await call(env, '/api/users', { headers: { Cookie: userCookie } });
+  check('visiteur ne liste pas les comptes', r.status === 401);
+  r = await call(env, '/api/projects', {
+    method: 'POST', headers: userHeaders,
+    body: JSON.stringify({ name: 'Pirate' })
+  });
+  check('visiteur ne cree pas de projet', r.status === 401);
+  r = await call(env, '/api/messages/reply', {
+    method: 'POST', headers: userHeaders,
+    body: JSON.stringify({ userId: 'x', text: 'salut' })
+  });
+  check('visiteur ne repond pas en admin', r.status === 401);
+  r = await call(env, '/api/settings', {
+    method: 'POST', headers: userHeaders,
+    body: JSON.stringify({ newPassword: '12345678' })
+  });
+  check('visiteur ne change pas le mot de passe admin', r.status === 401);
+
+  console.log('# Messagerie');
+  r = await call(env, '/api/messages', {
+    method: 'POST', headers: userHeaders,
+    body: JSON.stringify({ text: 'Bonjour Paul !' })
+  });
+  check('visiteur envoie un message', r.status === 201 && r.data.message.from === 'user', r.data);
+  r = await call(env, '/api/messages', { headers: { Cookie: userCookie } });
+  check('fil du visiteur lisible', r.status === 200 && r.data.thread.length === 1, r.data);
+
+  console.log('# Admin');
+  r = await call(env, '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'paul', password: 'bourdon-2026' })
+  });
+  check('connexion admin (auto-init KV)', r.status === 200 && r.data.role === 'admin', r.data);
+  const adminCookie = cookieFrom(r);
+  const adminHeaders = { Cookie: adminCookie, 'Content-Type': 'application/json' };
+
+  r = await call(env, '/api/messages', { headers: { Cookie: adminCookie } });
+  check('admin voit les fils', r.status === 200 && r.data.threads.length === 1, r.data);
+  const threadUserId = r.data.threads[0].userId;
+  r = await call(env, '/api/messages/reply', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ userId: threadUserId, text: 'Bien recu !' })
+  });
+  check('admin repond', r.status === 201 && r.data.message.from === 'admin', r.data);
+  r = await call(env, '/api/messages', { headers: { Cookie: userCookie } });
+  check('visiteur voit la reponse admin', r.data.thread.length === 2 && r.data.thread[1].from === 'admin', r.data);
+
+  console.log('# Projets (admin)');
+  r = await call(env, '/api/projects', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ name: 'TEST CF', status: 'CONCEPT', tags: 'a, b', order: 99 })
+  });
+  check('admin cree un projet', r.status === 201 && r.data.project.name === 'TEST CF', r.data);
+  const pid = r.data.project.id;
+  r = await call(env, '/api/projects/' + pid, {
+    method: 'PUT', headers: adminHeaders,
+    body: JSON.stringify({ status: 'EN SERVICE' })
+  });
+  check('admin modifie un projet', r.status === 200 && r.data.project.status === 'EN SERVICE', r.data);
+  r = await call(env, '/api/projects/' + pid, { method: 'DELETE', headers: { Cookie: adminCookie } });
+  check('admin supprime un projet', r.status === 200 && r.data.ok === true);
+
+  console.log('# Fichiers');
+  const form = new FormData();
+  form.append('file', new Blob(['contenu kv'], { type: 'text/plain' }), 'doc.txt');
+  form.append('note', 'un mot');
+  r = await worker.fetch(new Request(BASE + '/api/files', { method: 'POST', headers: { Cookie: userCookie }, body: form }), env);
+  const upData = await r.json().catch(() => ({}));
+  check('visiteur envoie un fichier (KV base64)', r.status === 201 && upData.file && upData.file.name === 'doc.txt', upData);
+  const fileId = upData.file && upData.file.id;
+
+  r = await call(env, '/api/files', { headers: { Cookie: userCookie } });
+  check('visiteur liste ses fichiers', r.status === 200 && r.data.files.length === 1 && r.data.files[0].note === 'un mot', r.data);
+
+  r = await call(env, '/api/files/' + fileId, { headers: { Cookie: userCookie } });
+  check('telechargement par le propriétaire', r.status === 200 && r.data === 'contenu kv', r.data);
+  r = await call(env, '/api/files/' + fileId, { headers: { Cookie: adminCookie } });
+  check('telechargement par admin', r.status === 200);
+
+  r = await call(env, '/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'intrus', password: 'motdepasse' })
+  });
+  r = await call(env, '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'intrus', password: 'motdepasse' })
+  });
+  const intrusCookie = cookieFrom(r);
+  r = await call(env, '/api/files/' + fileId, { headers: { Cookie: intrusCookie } });
+  check('un autre visiteur ne peut pas telecharger', r.status === 403, r.status);
+  r = await call(env, '/api/files/' + fileId, { method: 'DELETE', headers: { Cookie: intrusCookie } });
+  check('un autre visiteur ne peut pas supprimer', r.status === 403, r.status);
+  r = await call(env, '/api/files/' + fileId, { method: 'DELETE', headers: { Cookie: adminCookie } });
+  check('admin supprime le fichier', r.status === 200);
+
+  console.log('# Gestion des comptes + parametres');
+  r = await call(env, '/api/users', { headers: { Cookie: adminCookie } });
+  check('admin liste les comptes', r.status === 200 && r.data.users.length >= 2, r.data);
+  const intrus = r.data.users.find((u) => u.username === 'intrus');
+  r = await call(env, '/api/users/' + intrus.id, { method: 'DELETE', headers: { Cookie: adminCookie } });
+  check('admin supprime un compte', r.status === 200);
+  r = await call(env, '/api/messages', { headers: { Cookie: userCookie } });
+  check('fil du visiteur intact apres suppression intrus', r.data.thread.length === 2, r.data);
+
+  r = await call(env, '/api/settings', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ newPassword: 'court' })
+  });
+  check('mot de passe trop court refuse', r.status === 400);
+  r = await call(env, '/api/settings', {
+    method: 'POST', headers: adminHeaders,
+    body: JSON.stringify({ newPassword: 'nouveau-mot-de-passe' })
+  });
+  check('admin change son mot de passe', r.status === 200);
+  r = await call(env, '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'paul', password: 'bourdon-2026' })
+  });
+  check('ancien mot de passe refuse', r.status === 401);
+  r = await call(env, '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'paul', password: 'nouveau-mot-de-passe' })
+  });
+  check('nouveau mot de passe accepte', r.status === 200);
+  await call(env, '/api/settings', {
+    method: 'POST',
+    headers: { Cookie: cookieFrom(r), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ newPassword: 'bourdon-2026' })
+  });
+
+  r = await call(env, '/api/logout', { method: 'POST', headers: { Cookie: userCookie } });
+  check('deconnexion ok', r.status === 200);
+  r = await call(env, '/api/session', { headers: { Cookie: userCookie } });
+  check('session detruite apres deconnexion', r.data.loggedIn === false, r.data);
+
+  console.log('\n' + passed + ' reussis, ' + failed + ' echoues');
+  process.exit(failed ? 1 : 0);
 }
 
-function getCookie(response) {
-  return (response.headers.get('Set-Cookie') || '').split(';')[0];
-}
-
-let failures = 0;
-function check(label, condition, extra) {
-  if (condition) console.log('OK  ' + label);
-  else { failures++; console.log('FAIL ' + label + (extra ? ' | ' + extra : '')); }
-}
-
-const env = makeEnv();
-let cookie = '';
-
-const r0 = await login({ request: req('POST', '/api/login', { password: 'wrong' }), env });
-check('Login faux mot de passe refusé', r0.status === 401);
-
-const r1 = await login({ request: req('POST', '/api/login', { password: 'bourdon-2026' }), env });
-cookie = getCookie(r1);
-check('Login admin + cookie', r1.status === 200 && cookie.startsWith('session='));
-
-const r2 = await projectsList({ request: req('GET', '/api/projects'), env });
-const data2 = await r2.json();
-check('Liste projets', r2.status === 200 && data2.projects.length === 6);
-
-const r3 = await projectsCreate({ request: req('POST', '/api/projects', { name: 'TEST CF', status: 'CONCEPT', summary: 'test', tags: 'A, B' }, cookie), env });
-const data3 = await r3.json();
-check('Création projet (admin)', r3.status === 201 && data3.project.id && data3.project.tags.length === 2);
-const testId = data3.project.id;
-
-const anon = await projectsCreate({ request: req('POST', '/api/projects', { name: 'PIRATE' }), env: makeEnv() });
-check('Création sans session refusée', anon.status === 401);
-
-const r4 = await projectUpdate({ request: req('PUT', '/api/projects/' + testId, { summary: 'modifié' }, cookie), env, params: { id: testId } });
-const data4 = await r4.json();
-check('Modification projet (admin)', r4.status === 200 && data4.project.summary === 'modifié');
-
-const r5 = await chat({ request: req('POST', '/api/chat', { messages: [{ role: 'user', content: 'bonjour' }] }), env });
-const data5 = await r5.json();
-check('Chat via Workers AI (simulation)', r5.status === 200 && data5.reply && data5.reply.includes('Réponse simulée'));
-
-const envNoAi = makeEnv();
-delete envNoAi.AI;
-const r5b = await chat({ request: req('POST', '/api/chat', { messages: [{ role: 'user', content: 'bonjour' }] }), env: envNoAi });
-const data5b = await r5b.json();
-check('Chat sans IA → non configuré (503)', r5b.status === 503 && data5b.notConfigured === true);
-
-const r6 = await settingsGet({ request: req('GET', '/api/settings', null, cookie), env });
-const data6 = await r6.json();
-check('Settings (admin)', r6.status === 200 && data6.hasWorkersAi === true);
-
-const r7 = await settingsPost({ request: req('POST', '/api/settings', { newPassword: 'nouveau-mdp-2026' }, cookie), env });
-check('Changement mot de passe', r7.status === 200);
-
-const r8 = await login({ request: req('POST', '/api/login', { password: 'bourdon-2026' }), env });
-check('Ancien mot de passe refusé après changement', r8.status === 401);
-
-const r8b = await login({ request: req('POST', '/api/login', { password: 'nouveau-mdp-2026' }), env });
-check('Nouveau mot de passe accepté', r8b.status === 200);
-
-const r9 = await session({ request: req('GET', '/api/session', null, cookie), env });
-const data9 = await r9.json();
-check('Session valide', r9.status === 200 && data9.admin === true);
-
-const r10 = await logout({ request: req('POST', '/api/logout', null, cookie), env });
-check('Déconnexion', r10.status === 200);
-
-const r11 = await session({ request: req('GET', '/api/session', null, cookie), env });
-const data11 = await r11.json();
-check('Session invalide après déconnexion', r11.status === 200 && data11.admin === false);
-
-const r12 = await projectDelete({ request: req('DELETE', '/api/projects/' + testId, null, cookie), env, params: { id: testId } });
-check('Suppression projet', r12.status === 401);
-const r12b = await login({ request: req('POST', '/api/login', { password: 'nouveau-mdp-2026' }), env });
-cookie = getCookie(r12b);
-const r12c = await projectDelete({ request: req('DELETE', '/api/projects/' + testId, null, cookie), env, params: { id: testId } });
-check('Suppression projet (reconnecté admin)', r12c.status === 200);
-
-const r13 = await projectsList({ request: req('GET', '/api/projects'), env });
-const data13 = await r13.json();
-check('Retour à 6 projets', data13.projects.length === 6);
-
-
-const workerMod = await import(path.join(TMP, 'worker.js'));
-const worker = workerMod.default;
-
-console.log('\n--- Routeur Worker (wrangler deploy) ---');
-const wEnv = makeEnv();
-wEnv.ASSETS = { async fetch(request) { return new Response('STATIC:' + new URL(request.url).pathname); } };
-
-let w1 = await worker.fetch(new Request('https://paul.example/'), wEnv);
-check('Routeur → / servi par les fichiers statiques', w1.status === 200 && (await w1.text()) === 'STATIC:/');
-w1 = await worker.fetch(new Request('https://paul.example/admin'), wEnv);
-check('Routeur → /admin servi par les fichiers statiques', w1.status === 200 && (await w1.text()) === 'STATIC:/admin');
-
-const envSansKv = { AI: wEnv.AI, ASSETS: wEnv.ASSETS };
-const w2 = await worker.fetch(new Request('https://paul.example/api/projects'), envSansKv);
-const w2d = await w2.json();
-check('Routeur sans KV → erreur claire 503', w2.status === 503 && w2d.notConfigured === true);
-
-const w3 = await worker.fetch(new Request('https://paul.example/api/projects'), wEnv);
-check('Routeur → GET /api/projects', w3.status === 200 && (await w3.json()).projects.length === 6);
-
-const w3b = await worker.fetch(new Request('https://paul.example/api/inconnu', { method: 'POST' }), wEnv);
-check('Routeur → route inconnue 404', w3b.status === 404);
-
-const w4 = await login({ request: req('POST', '/api/login', { password: 'bourdon-2026' }), env: wEnv });
-const wCookie = getCookie(w4);
-const w5 = await worker.fetch(new Request('https://paul.example/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: wCookie }, body: JSON.stringify({ name: 'VIA WORKER' }) }), wEnv);
-check('Routeur → création projet connecté', w5.status === 201);
-const viaWorkerId = (await w5.json()).project.id;
-const w6 = await worker.fetch(new Request('https://paul.example/api/projects/' + viaWorkerId, { method: 'DELETE', headers: { 'Content-Type': 'application/json', Cookie: wCookie } }), wEnv);
-check('Routeur → suppression projet connecté', w6.status === 200);
-
-const w7 = await chat({ request: req('POST', '/api/chat', { messages: [{ role: 'user', content: 'bonjour' }] }), env: wEnv });
-check('Routeur → chat Workers AI', w7.status === 200 && (await w7.json()).reply.includes('Réponse simulée'));
-
-console.log(failures === 0 ? '\nTOUS LES TESTS CLOUDFLARE PASSENT' : '\n' + failures + ' ÉCHEC(S)');
-process.exit(failures === 0 ? 0 : 1);
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

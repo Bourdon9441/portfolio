@@ -1,85 +1,275 @@
-const BASE = 'http://localhost:4125';
-let cookie = '';
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 
-async function req(method, path, body) {
-  const res = await fetch(BASE + path, {
-    method,
-    headers: Object.assign({ 'Content-Type': 'application/json' }, cookie ? { Cookie: cookie } : {}),
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const setc = res.headers.get('set-cookie');
-  if (setc) cookie = setc.split(';')[0];
-  let data = null;
-  try { data = await res.json(); } catch (e) {}
-  return { status: res.status, data };
+fs.rmSync(path.join(__dirname, 'data'), { recursive: true, force: true });
+
+const PORT = 4126;
+const BASE = 'http://127.0.0.1:' + PORT;
+let passed = 0;
+let failed = 0;
+
+function check(name, condition, extra) {
+  if (condition) {
+    passed++;
+    console.log('  ok - ' + name);
+  } else {
+    failed++;
+    console.log('  FAIL - ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''));
+  }
 }
 
-(async () => {
-  let failures = 0;
-  function check(label, condition, extra) {
-    if (condition) console.log('OK  ' + label + (extra ? ' | ' + extra : ''));
-    else { failures++; console.log('FAIL ' + label + (extra ? ' | ' + extra : '')); }
+async function call(path, options = {}) {
+  const res = await fetch(BASE + path, options);
+  let data = null;
+  const type = res.headers.get('content-type') || '';
+  if (type.includes('application/json')) data = await res.json().catch(() => null);
+  else data = await res.text().catch(() => null);
+  return { status: res.status, data, res };
+}
+
+function cookieFrom(result) {
+  const headers = (result && result.res ? result.res.headers : null);
+  const cookies = headers && headers.getSetCookie ? headers.getSetCookie() : [];
+  for (const c of cookies) {
+    if (c.startsWith('session=')) return c.split(';')[0];
   }
+  return null;
+}
 
-  let r = await req('GET', '/');
-  check('Page publique', r.status === 200);
-  r = await req('GET', '/admin');
-  check('Page admin', r.status === 200);
-  for (const f of ['css/style.css', 'css/admin.css', 'js/site.js', 'js/admin.js', 'js/chat.js', 'assets/paul.jpg', 'assets/paul-portrait.png']) {
-    const res = await fetch(BASE + '/' + f);
-    check('Fichier ' + f, res.status === 200);
-  }
-  r = await req('GET', '/api/projects');
-  check('API projets', r.status === 200 && Array.isArray(r.data.projects) && r.data.projects.length === 6, r.data.projects.length + ' projets');
-
-  r = await req('POST', '/api/login', { password: 'wrong' });
-  check('Login faux mot de passe refusé', r.status === 401);
-  r = await req('POST', '/api/login', { password: 'bourdon-2026' });
-  check('Login admin', r.status === 200 && r.data.ok === true);
-
-  r = await req('POST', '/api/projects', { name: 'TEST PROJET', status: 'EN COURS', summary: 'Test automatique', tags: ['Test'] });
-  check('Ajout projet (admin)', r.status === 201 && r.data.project.id, r.data.project && r.data.project.name);
-  const testId = r.data.project.id;
-
-  const savedCookie = cookie;
-  cookie = '';
-  r = await req('POST', '/api/projects', { name: 'PIRATE' });
-  check('Ajout sans session refusé', r.status === 401);
-  r = await req('POST', '/api/chat', { messages: [{ role: 'user', content: 'salut' }] });
-  check('Chat sans clé → non configuré', r.status === 503 && r.data.notConfigured === true);
-  cookie = 'session=fake';
-  r = await req('GET', '/api/settings');
-  check('Settings session invalide refusé', r.status === 401);
-  r = await req('PUT', '/api/projects/' + testId, { summary: 'pirate' });
-  check('Modification sans session refusée', r.status === 401);
-  cookie = savedCookie;
-
-  r = await req('PUT', '/api/projects/' + testId, { summary: 'Modifié (admin)' });
-  check('Modification projet (admin)', r.status === 200 && r.data.project.summary === 'Modifié (admin)');
-
-  r = await req('POST', '/api/settings', { mistralKey: 'sk-test-123' });
-  check('Enregistrement clé Mistral', r.status === 200);
-  r = await req('GET', '/api/settings');
-  check('Clé enregistrée', r.status === 200 && r.data.hasMistralKey === true);
-
-  const chatRes = await fetch(BASE + '/api/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: savedCookie },
-    body: JSON.stringify({ messages: [{ role: 'user', content: 'salut' }] })
+async function main() {
+  const server = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
+    env: { ...process.env, PORT: String(PORT) },
+    stdio: ['ignore', 'pipe', 'pipe']
   });
-  const chatData = await chatRes.json().catch(() => ({}));
-  check('Chat avec clé invalide → 502 propre (pas de fuite)', chatRes.status === 502 && !JSON.stringify(chatData).includes('sk-test-123'), chatData.error || '');
+  server.stdout.on('data', (d) => process.stdout.write('[srv] ' + d));
+  server.stderr.on('data', (d) => process.stderr.write('[srv-err] ' + d));
 
-  r = await req('DELETE', '/api/projects/' + testId);
-  check('Suppression projet (admin)', r.status === 200);
-  r = await req('POST', '/api/settings', { mistralKey: '' });
-  check('Suppression clé de test', r.status === 200);
-  r = await req('POST', '/api/logout');
-  check('Déconnexion', r.status === 200);
-  cookie = savedCookie;
-  r = await req('GET', '/api/settings');
-  check('Session invalide après déconnexion', r.status === 401);
+  for (let i = 0; i < 50; i++) {
+    try {
+      const res = await fetch(BASE + '/api/session');
+      if (res.ok) break;
+    } catch (e) { /* pas encore pret */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
 
-  console.log(failures === 0 ? '\nTOUS LES TESTS PASSENT' : '\n' + failures + ' ÉCHEC(S)');
-  process.exit(failures === 0 ? 0 : 1);
-})().catch((e) => { console.error('ERREUR', e); process.exit(1); });
+  try {
+    console.log('# Public');
+    let r = await call('/api/session');
+    check('session anonyme => loggedIn false', r.status === 200 && r.data.loggedIn === false, r.data);
+    r = await call('/api/projects');
+    check('projets publics visibles', r.status === 200 && Array.isArray(r.data.projects) && r.data.projects.length >= 6, r.status);
+    r = await call('/api/messages');
+    check('messages sans compte => 401', r.status === 401);
+    r = await call('/api/files');
+    check('fichiers sans compte => 401', r.status === 401);
+    r = await call('/api/users');
+    check('liste comptes sans compte => 401', r.status === 401);
+    r = await call('/');
+    check('page accueil servie', r.status === 200 && String(r.data).includes('Paul'));
+    r = await call('/login');
+    check('page /login servie', r.status === 200 && String(r.data).includes('CONNEXION'));
+    r = await call('/compte');
+    check('page /compte servie', r.status === 200 && String(r.data).includes('Mon espace'));
+    r = await call('/admin');
+    check('page /admin servie', r.status === 200 && String(r.data).includes('Espace admin'));
+
+    console.log('# Inscription / connexion visiteur');
+    r = await call('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'x', password: 'motdepasse' })
+    });
+    check("nom d'utilisateur trop court => 400", r.status === 400);
+    r = await call('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'visiteur', password: 'court' })
+    });
+    check('mot de passe trop court => 400', r.status === 400);
+    r = await call('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'visiteur', password: 'motdepasse' })
+    });
+    check('inscription visiteur ok', r.status === 200 || r.status === 201, r.data);
+    r = await call('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'visiteur', password: 'motdepasse' })
+    });
+    check('doublon refuse => 409', r.status === 409, r.status);
+
+    r = await call('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'visiteur', password: 'mauvais' })
+    });
+    check('mauvais mot de passe => 401', r.status === 401);
+    r = await call('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'visiteur', password: 'motdepasse' })
+    });
+    check('connexion visiteur ok + role user', r.status === 200 && r.data.role === 'user', r.data);
+    const userCookie = cookieFrom(r);
+    check('cookie de session emis', Boolean(userCookie));
+
+    const userHeaders = { Cookie: userCookie, 'Content-Type': 'application/json' };
+
+    console.log('# Permissions visiteur');
+    r = await call('/api/session', { headers: { Cookie: userCookie } });
+    check('session visiteur reconnue', r.data.loggedIn === true && r.data.username === 'visiteur' && r.data.role === 'user', r.data);
+    r = await call('/api/users', { headers: { Cookie: userCookie } });
+    check('visiteur ne liste pas les comptes', r.status === 401);
+    r = await call('/api/projects', {
+      method: 'POST', headers: userHeaders,
+      body: JSON.stringify({ name: 'Projet pirate' })
+    });
+    check('visiteur ne cree pas de projet', r.status === 401);
+    r = await call('/api/messages/reply', {
+      method: 'POST', headers: userHeaders,
+      body: JSON.stringify({ userId: 'x', text: 'salut' })
+    });
+    check('visiteur ne repond pas en admin', r.status === 401);
+    r = await call('/api/settings', {
+      method: 'POST', headers: userHeaders,
+      body: JSON.stringify({ newPassword: '12345678' })
+    });
+    check('visiteur ne change pas le mot de passe admin', r.status === 401);
+
+    console.log('# Messagerie');
+    r = await call('/api/messages', {
+      method: 'POST', headers: userHeaders,
+      body: JSON.stringify({ text: 'Bonjour Paul !' })
+    });
+    check('visiteur envoie un message', r.status === 201 && r.data.message.from === 'user', r.data);
+    r = await call('/api/messages', { headers: { Cookie: userCookie } });
+    check('fil du visiteur lisible', r.status === 200 && Array.isArray(r.data.thread) && r.data.thread.length === 1, r.data);
+
+    console.log('# Admin');
+    r = await call('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'paul', password: 'bourdon-2026' })
+    });
+    check('connexion admin ok', r.status === 200 && r.data.role === 'admin', r.data);
+    const adminCookie = cookieFrom(r);
+    const adminHeaders = { Cookie: adminCookie, 'Content-Type': 'application/json' };
+
+    r = await call('/api/messages', { headers: { Cookie: adminCookie } });
+    check('admin voit les fils', r.status === 200 && Array.isArray(r.data.threads) && r.data.threads.length === 1, r.data);
+    const threadUserId = r.data.threads[0].userId;
+    r = await call('/api/messages/reply', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ userId: threadUserId, text: 'Bien reçu !' })
+    });
+    check('admin repond', r.status === 201 && r.data.message.from === 'admin', r.data);
+    r = await call('/api/messages', { headers: { Cookie: userCookie } });
+    check('visiteur voit la reponse admin', r.data.thread.length === 2 && r.data.thread[1].from === 'admin', r.data);
+
+    console.log('# Projets (admin)');
+    r = await call('/api/projects', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ name: 'TEST PROJECT', status: 'CONCEPT', summary: 'resume', tags: 'a, b', order: 99 })
+    });
+    check('admin cree un projet', r.status === 201 && r.data.project.name === 'TEST PROJECT', r.data);
+    const pid = r.data.project.id;
+    r = await call('/api/projects/' + pid, {
+      method: 'PUT', headers: adminHeaders,
+      body: JSON.stringify({ status: 'EN SERVICE', summary: 'maj' })
+    });
+    check('admin modifie un projet', r.status === 200 && r.data.project.status === 'EN SERVICE', r.data);
+    r = await call('/api/projects/' + pid, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    check('admin supprime un projet', r.status === 200 && r.data.ok === true);
+
+    console.log('# Fichiers');
+    const form = new FormData();
+    form.append('file', new Blob([Buffer.from('contenu de test')], { type: 'text/plain' }), 'note.txt');
+    form.append('note', 'mon petit mot');
+    r = await fetch(BASE + '/api/files', { method: 'POST', headers: { Cookie: userCookie }, body: form });
+    const upData = await r.json().catch(() => ({}));
+    check('visiteur envoie un fichier', r.status === 201 && upData.file && upData.file.name === 'note.txt', upData);
+    const fileId = upData.file && upData.file.id;
+
+    r = await call('/api/files', { headers: { Cookie: userCookie } });
+    check('visiteur liste ses fichiers', r.status === 200 && r.data.files.length === 1 && r.data.files[0].note === 'mon petit mot', r.data);
+
+    const dl = await fetch(BASE + '/api/files/' + fileId, { headers: { Cookie: userCookie } });
+    const dlText = await dl.text();
+    check('telechargement par le propriétaire', dl.status === 200 && dlText === 'contenu de test' && (dl.headers.get('content-disposition') || '').includes('attachment'), dl.status);
+
+    const dlAdmin = await fetch(BASE + '/api/files/' + fileId, { headers: { Cookie: adminCookie } });
+    check('telechargement par admin', dlAdmin.status === 200);
+
+    r = await call('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'intrus', password: 'motdepasse' })
+    });
+    r = await call('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'intrus', password: 'motdepasse' })
+    });
+    const intrusCookie = cookieFrom(r);
+    r = await fetch(BASE + '/api/files/' + fileId, { headers: { Cookie: intrusCookie } });
+    check('un autre visiteur ne peut pas telecharger', r.status === 403, r.status);
+    r = await fetch(BASE + '/api/files/' + fileId, { method: 'DELETE', headers: { Cookie: intrusCookie } });
+    check('un autre visiteur ne peut pas supprimer', r.status === 403, r.status);
+
+    r = await fetch(BASE + '/api/files/' + fileId, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    check('admin supprime le fichier', r.status === 200);
+
+    console.log('# Gestion des comptes + parametres');
+    r = await call('/api/users', { headers: { Cookie: adminCookie } });
+    check('admin liste les comptes', r.status === 200 && r.data.users.length >= 2, r.data);
+    const intrus = r.data.users.find((u) => u.username === 'intrus');
+    r = await fetch(BASE + '/api/users/' + intrus.id, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    check('admin supprime un compte', r.status === 200);
+    r = await call('/api/messages', { headers: { Cookie: userCookie } });
+    check('fil du visiteur intact apres suppression intrus', r.data.thread.length === 2, r.data);
+
+    r = await call('/api/settings', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ newPassword: 'court' })
+    });
+    check('mot de passe trop court refuse', r.status === 400);
+    r = await call('/api/settings', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ newPassword: 'nouveau-mot-de-passe' })
+    });
+    check('admin change son mot de passe', r.status === 200);
+    r = await call('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'paul', password: 'bourdon-2026' })
+    });
+    check('ancien mot de passe refuse', r.status === 401);
+    r = await call('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'paul', password: 'nouveau-mot-de-passe' })
+    });
+    check('nouveau mot de passe accepte', r.status === 200);
+    await call('/api/settings', {
+      method: 'POST', headers: { Cookie: cookieFrom(r), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'bourdon-2026' })
+    });
+
+    r = await call('/api/logout', { method: 'POST', headers: { Cookie: userCookie } });
+    check('deconnexion ok', r.status === 200);
+    r = await call('/api/session', { headers: { Cookie: userCookie } });
+    check('session detruite apres deconnexion', r.data.loggedIn === false, r.data);
+  } finally {
+    server.kill();
+  }
+
+  console.log('\n' + passed + ' reussis, ' + failed + ' echoues');
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

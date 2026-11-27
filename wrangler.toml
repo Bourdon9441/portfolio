@@ -6,9 +6,6 @@ main = "worker.js"
 directory = "./public"
 binding = "ASSETS"
 
-[ai]
-binding = "AI"
-
 [[kv_namespaces]]
 binding = "DB"
 id = "3d3367e643de405bb426d55f5f3d005b"

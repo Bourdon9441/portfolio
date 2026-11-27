@@ -1,7 +1,8 @@
 import { DEFAULT_PROJECTS } from './defaults.js';
 
-const SESSION_TTL = 60 * 60 * 12;
-const INITIAL_PASSWORD = 'bourdon-2026';
+const SESSION_TTL = 60 * 60 * 24;
+const INITIAL_ADMIN = { username: 'paul', password: 'bourdon-2026' };
+export const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -33,42 +34,77 @@ async function hashPassword(password, saltHex) {
   return toHex(bits);
 }
 
-export async function getSettings(env) {
-  const raw = await env.DB.get('settings');
+export function validUsername(username) {
+  return /^[a-zA-Z0-9_.-]{3,20}$/.test(String(username || ''));
+}
+
+export async function getUsers(env) {
+  const raw = await env.DB.get('users');
   if (raw) return JSON.parse(raw);
   const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
-  const settings = {
-    salt,
-    hash: await hashPassword(env.ADMIN_PASSWORD || INITIAL_PASSWORD, salt),
-    mistralKey: ''
-  };
-  await env.DB.put('settings', JSON.stringify(settings));
-  return settings;
+  const users = [
+    {
+      id: crypto.randomUUID(),
+      username: INITIAL_ADMIN.username,
+      salt,
+      hash: await hashPassword(INITIAL_ADMIN.password, salt),
+      role: 'admin',
+      createdAt: new Date().toISOString()
+    }
+  ];
+  await env.DB.put('users', JSON.stringify(users));
+  return users;
 }
 
-export async function saveSettings(env, settings) {
-  await env.DB.put('settings', JSON.stringify(settings));
+export async function saveUsers(env, users) {
+  await env.DB.put('users', JSON.stringify(users));
 }
 
-export async function verifyPassword(env, password) {
-  const settings = await getSettings(env);
-  const hash = await hashPassword(password, settings.salt);
-  if (hash.length !== settings.hash.length) return false;
+export async function findUser(env, username) {
+  const users = await getUsers(env);
+  return users.find((u) => u.username.toLowerCase() === String(username).toLowerCase()) || null;
+}
+
+export async function verifyPassword(user, password) {
+  const hash = await hashPassword(password, user.salt);
+  if (hash.length !== user.hash.length) return false;
   let diff = 0;
-  for (let i = 0; i < hash.length; i++) diff |= hash.charCodeAt(i) ^ settings.hash.charCodeAt(i);
+  for (let i = 0; i < hash.length; i++) diff |= hash.charCodeAt(i) ^ user.hash.charCodeAt(i);
   return diff === 0;
 }
 
-export async function setPassword(env, newPassword) {
-  const settings = await getSettings(env);
-  settings.salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
-  settings.hash = await hashPassword(newPassword, settings.salt);
-  await saveSettings(env, settings);
+export async function createUser(env, username, password, role = 'user') {
+  const users = await getUsers(env);
+  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  const user = {
+    id: crypto.randomUUID(),
+    username,
+    salt,
+    hash: await hashPassword(password, salt),
+    role,
+    createdAt: new Date().toISOString()
+  };
+  users.push(user);
+  await saveUsers(env, users);
+  return user;
 }
 
-export async function createSession(env) {
+export async function setPasswordFor(env, user, newPassword) {
+  const users = await getUsers(env);
+  const target = users.find((u) => u.id === (user.id || user.userId));
+  if (!target) return;
+  target.salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  target.hash = await hashPassword(newPassword, target.salt);
+  await saveUsers(env, users);
+}
+
+export async function createSession(env, user) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.put('session:' + token, '1', { expirationTtl: SESSION_TTL });
+  await env.DB.put(
+    'session:' + token,
+    JSON.stringify({ userId: user.id, username: user.username, role: user.role }),
+    { expirationTtl: SESSION_TTL }
+  );
   return token;
 }
 
@@ -77,11 +113,16 @@ export function getSessionToken(request) {
   return match ? match[1] : null;
 }
 
-export async function isAdmin(request, env) {
+export async function getCurrentUser(request, env) {
   const token = getSessionToken(request);
-  if (!token) return false;
-  const value = await env.DB.get('session:' + token);
-  return value !== null;
+  if (!token) return null;
+  const raw = await env.DB.get('session:' + token);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
 }
 
 export async function destroySession(request, env) {
@@ -114,4 +155,22 @@ export function normalizeTags(tags) {
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean);
+}
+
+export async function getMessages(env) {
+  const raw = await env.DB.get('messages');
+  return raw ? JSON.parse(raw) : [];
+}
+
+export async function saveMessages(env, messages) {
+  await env.DB.put('messages', JSON.stringify(messages));
+}
+
+export async function getFiles(env) {
+  const raw = await env.DB.get('files');
+  return raw ? JSON.parse(raw) : [];
+}
+
+export async function saveFiles(env, files) {
+  await env.DB.put('files', JSON.stringify(files));
 }

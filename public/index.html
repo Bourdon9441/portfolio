@@ -17,111 +17,137 @@
 <body>
 
   <header class="site-header">
-    <a class="brand" href="#accueil">PAUL LE BOURDON</a>
-    <nav class="site-nav">
-      <a href="#qui-suis-je">Qui suis-je</a>
-      <a href="#projets">Projets</a>
-      <a href="#competences">Compétences</a>
-      <a href="#ambitions">Ambitions</a>
-    </nav>
+    <div class="header-inner">
+      <a class="brand" href="#accueil">PAUL LE BOURDON</a>
+      <nav class="site-nav">
+        <a href="#qui-suis-je">Qui suis-je</a>
+        <a href="#projets">Projets</a>
+        <a href="#competences">Compétences</a>
+        <a href="#ambitions">Ambitions</a>
+        <a class="btn" href="/login">Connexion</a>
+      </nav>
+    </div>
   </header>
 
   <main>
 
     <section id="accueil" class="hero">
-      <p class="hero-kicker">PORTFOLIO PERSONNEL — 2026</p>
-      <h1>PAUL<br />LE BOURDON</h1>
-      <p class="hero-sub">Passionné de technologie.</p>
-      <div class="hero-figure">
-        <img src="assets/paul.jpg" alt="Personnage de Paul le Bourdon" />
+      <div class="container hero-inner">
+        <div>
+          <span class="hero-kicker">PORTFOLIO PERSONNEL — 2026</span>
+          <h1>Paul<br />le Bourdon</h1>
+          <p class="hero-sub">Passionné de technologie. J'apprends, je crée et j'explore — de la programmation aux serveurs, en passant par l'intelligence artificielle.</p>
+          <div class="hero-actions">
+            <a class="btn" href="#projets">Voir mes projets</a>
+            <a class="btn-ghost" href="/login">Créer un compte</a>
+          </div>
+          <div class="hero-meta">
+            <div><strong>Base</strong>Rennes — France</div>
+            <div><strong>Focus</strong>Informatique, IA, Serveurs</div>
+            <div><strong>Slogan</strong>Apprendre. Créer. Explorer.</div>
+          </div>
+        </div>
+        <figure class="hero-figure">
+          <img src="assets/paul.jpg" alt="Personnage de Paul le Bourdon" />
+          <figcaption>« Imaginer, apprendre, créer.<br /><strong>Chaque idée peut devenir un projet.</strong> »</figcaption>
+        </figure>
       </div>
-      <p class="hero-slogan">Apprendre. Créer. Explorer.</p>
-      <p class="hero-place">Rennes — France</p>
     </section>
 
     <section id="qui-suis-je" class="section section-white">
-      <div class="section-inner two-cols">
-        <div>
-          <p class="section-num">02 / QUI SUIS-JE ?</p>
-          <h2>Derrière les projets,<br />il y a une curiosité.</h2>
+      <div class="container about-grid">
+        <div class="about-portrait">
+          <img src="assets/paul-portrait.png" alt="Portrait de Paul le Bourdon" />
+        </div>
+        <div class="about-text">
+          <div class="section-head" style="margin-bottom:28px;">
+            <p class="section-num">01 — QUI SUIS-JE ?</p>
+            <h2>Derrière les projets, il y a une curiosité.</h2>
+          </div>
           <p>Je suis Paul, passionné par la technologie et la création numérique. J'aime comprendre comment fonctionnent les outils que j'utilise, découvrir de nouvelles technologies et imaginer mes propres solutions.</p>
           <p>Entre programmation, intelligence artificielle, serveurs et expérimentations électroniques, je transforme ma curiosité en projets concrets.</p>
           <p>Mon objectif : apprendre continuellement, développer mes compétences et donner vie à mes idées.</p>
-          <blockquote class="quote">« Imaginer, apprendre, créer.<br />Chaque idée peut devenir un projet. »</blockquote>
+          <div class="about-quote">« Imaginer, apprendre, créer. Chaque idée peut devenir un projet. »</div>
           <ul class="keywords">
             <li>Curieux</li><li>Créatif</li><li>Passionné</li><li>Ambitieux</li><li>Technophile</li>
           </ul>
-        </div>
-        <div class="portrait-box">
-          <img src="assets/paul-portrait.png" alt="Portrait de Paul le Bourdon" />
-          <dl class="profile">
-            <div><dt>Base</dt><dd>Rennes, France</dd></div>
-            <div><dt>Focus</dt><dd>Informatique, IA, Serveurs</dd></div>
-            <div><dt>Méthode</dt><dd>Apprendre en expérimentant</dd></div>
-          </dl>
+          <div class="profile-line">
+            <div>Méthode — <strong>Apprendre en expérimentant</strong></div>
+            <div>Statut — <strong>Portfolio personnel</strong></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="passions" class="section section-lightblue">
-      <div class="section-inner">
-        <p class="section-num">03 / MES PASSIONS</p>
-        <h2>Ce qui m'inspire.</h2>
-        <ol class="numbered-list">
-          <li><span>01</span><strong>Informatique</strong><em>Comprendre le fonctionnement des machines et des systèmes.</em></li>
-          <li><span>02</span><strong>Programmation</strong><em>Écrire du code pour donner vie à mes idées.</em></li>
-          <li><span>03</span><strong>Intelligence artificielle</strong><em>Explorer les modèles et les agents locaux.</em></li>
-          <li><span>04</span><strong>Réseaux &amp; Cloud</strong><em>Administrer mon propre serveur et mes services.</em></li>
-          <li><span>05</span><strong>Jeux vidéo</strong><em>S'inspirer des univers interactifs et de leur design.</em></li>
-          <li><span>06</span><strong>Cartes Pokémon</strong><em>Collectionner, organiser et analyser.</em></li>
-          <li><span>07</span><strong>Cartographie</strong><em>Explorer le monde à travers les cartes et les données.</em></li>
-          <li><span>08</span><strong>Voyages</strong><em>Découvrir de nouveaux lieux et de nouvelles cultures.</em></li>
-          <li><span>09</span><strong>Création graphique</strong><em>Composer des visuels et des interfaces.</em></li>
-        </ol>
+    <section id="passions" class="section section-grey">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-num">02 — MES PASSIONS</p>
+          <h2>Ce qui m'inspire.</h2>
+        </div>
+        <div class="passions-grid">
+          <div class="passion"><span>01</span><div><strong>Informatique</strong><em>Comprendre le fonctionnement des machines et des systèmes.</em></div></div>
+          <div class="passion"><span>02</span><div><strong>Programmation</strong><em>Écrire du code pour donner vie à mes idées.</em></div></div>
+          <div class="passion"><span>03</span><div><strong>Intelligence artificielle</strong><em>Explorer les modèles et les agents locaux.</em></div></div>
+          <div class="passion"><span>04</span><div><strong>Réseaux &amp; Cloud</strong><em>Administrer mon propre serveur et mes services.</em></div></div>
+          <div class="passion"><span>05</span><div><strong>Jeux vidéo</strong><em>S'inspirer des univers interactifs et de leur design.</em></div></div>
+          <div class="passion"><span>06</span><div><strong>Cartes Pokémon</strong><em>Collectionner, organiser et analyser.</em></div></div>
+          <div class="passion"><span>07</span><div><strong>Cartographie</strong><em>Explorer le monde à travers les cartes et les données.</em></div></div>
+          <div class="passion"><span>08</span><div><strong>Voyages</strong><em>Découvrir de nouveaux lieux et de nouvelles cultures.</em></div></div>
+          <div class="passion"><span>09</span><div><strong>Création graphique</strong><em>Composer des visuels et des interfaces.</em></div></div>
+        </div>
       </div>
     </section>
 
     <section id="competences" class="section section-white">
-      <div class="section-inner">
-        <p class="section-num">04 / MES COMPÉTENCES</p>
-        <h2>Les technologies que j'explore.</h2>
-        <p class="section-note">Un parcours d'apprentissage continu, sans prétendre tout maîtriser.</p>
+      <div class="container">
+        <div class="section-head">
+          <p class="section-num">03 — MES COMPÉTENCES</p>
+          <h2>Les technologies que j'explore.</h2>
+          <p>Un parcours d'apprentissage continu, sans prétendre tout maîtriser.</p>
+        </div>
         <div class="skills-grid">
-          <div class="skill-block"><h3>Développement</h3><p>HTML, CSS, JavaScript, Python, Visual Studio Code</p></div>
-          <div class="skill-block"><h3>Serveurs &amp; réseaux</h3><p>Ubuntu, Docker, Docker Compose, Nextcloud, MariaDB, Redis</p></div>
-          <div class="skill-block"><h3>Intelligence artificielle</h3><p>LM Studio, Mistral Studio, modèles IA locaux, agents IA</p></div>
-          <div class="skill-block"><h3>Électronique</h3><p>Arduino IDE, M5StickC Plus 2</p></div>
-          <div class="skill-block"><h3>Création</h3><p>Canva, design d'interfaces, création graphique</p></div>
+          <div class="skill-block"><h3>Développement</h3><ul class="skill-tags"><li>HTML</li><li>CSS</li><li>JavaScript</li><li>Python</li><li>Visual Studio Code</li></ul></div>
+          <div class="skill-block"><h3>Serveurs &amp; réseaux</h3><ul class="skill-tags"><li>Ubuntu</li><li>Docker</li><li>Docker Compose</li><li>Nextcloud</li><li>MariaDB</li><li>Redis</li></ul></div>
+          <div class="skill-block"><h3>Intelligence artificielle</h3><ul class="skill-tags"><li>LM Studio</li><li>Mistral Studio</li><li>Modèles IA locaux</li><li>Agents IA</li></ul></div>
+          <div class="skill-block"><h3>Électronique</h3><ul class="skill-tags"><li>Arduino IDE</li><li>M5StickC Plus 2</li></ul></div>
+          <div class="skill-block"><h3>Création</h3><ul class="skill-tags"><li>Canva</li><li>Design d'interfaces</li><li>Création graphique</li></ul></div>
         </div>
       </div>
     </section>
 
-    <section id="projets" class="section section-dark">
-      <div class="section-inner">
-        <p class="section-num">05 / MES PROJETS</p>
-        <h2>Des idées qui prennent forme.</h2>
-        <p class="section-note section-note-dark">Des réalisations personnelles et des projets en développement, présentés selon leur état réel.</p>
-        <div id="projects-grid" class="projects-grid" aria-live="polite"></div>
+    <section id="projets" class="section section-night">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-num">04 — MES PROJETS</p>
+          <h2>Des idées qui prennent forme.</h2>
+          <p>Des réalisations personnelles et des projets en développement, présentés selon leur état réel.</p>
+        </div>
+        <div id="projects-list" aria-live="polite"></div>
       </div>
     </section>
 
-    <section id="materiel" class="section section-grey">
-      <div class="section-inner">
-        <p class="section-num">06 / MON MATÉRIEL</p>
-        <h2>Mon environnement de création.</h2>
-        <div class="hardware-grid">
-          <div class="hardware-block"><h3>Ordinateur principal</h3><p>Dell 14 Plus 2-in-1 — Intel Core Ultra 5 226V, 8 cœurs / 8 threads, 16 Go de RAM, Intel Wi-Fi 7</p></div>
-          <div class="hardware-block"><h3>Serveur personnel</h3><p>Raspberry Pi 4 — Ubuntu, Docker + Docker Compose, Nextcloud, MariaDB, Redis (24 h/24)</p></div>
-          <div class="hardware-block"><h3>Électronique</h3><p>M5StickC Plus 2 — Arduino IDE, gyroscope intégré</p></div>
-          <div class="hardware-block"><h3>Autres appareils</h3><p>iPhone SE (1re génération), clavier Logitech K380, souris Attack Shark X6</p></div>
+    <section id="materiel" class="section section-white">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-num">05 — MON MATÉRIEL</p>
+          <h2>Mon environnement de création.</h2>
+        </div>
+        <div class="hardware-list">
+          <div class="hardware-row"><h3>Ordinateur principal</h3><p>Dell 14 Plus 2-in-1 — Intel Core Ultra 5 226V, 8 cœurs / 8 threads, 16 Go de RAM, Intel Wi-Fi 7</p></div>
+          <div class="hardware-row"><h3>Serveur personnel</h3><p>Raspberry Pi 4 — Ubuntu, Docker + Docker Compose, Nextcloud, MariaDB, Redis (24 h/24)</p></div>
+          <div class="hardware-row"><h3>Électronique</h3><p>M5StickC Plus 2 — Arduino IDE, gyroscope intégré</p></div>
+          <div class="hardware-row"><h3>Autres appareils</h3><p>iPhone SE (1re génération), clavier Logitech K380, souris Attack Shark X6</p></div>
         </div>
       </div>
     </section>
 
-    <section id="outils" class="section section-white">
-      <div class="section-inner">
-        <p class="section-num">07 / MES OUTILS ET MON ÉCOSYSTÈME</p>
-        <h2>Un environnement pour imaginer et construire.</h2>
+    <section id="outils" class="section section-grey">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-num">06 — MES OUTILS ET MON ÉCOSYSTÈME</p>
+          <h2>Un environnement pour imaginer et construire.</h2>
+        </div>
         <div class="tools-grid">
           <div class="tool-block"><h3>Coder &amp; construire</h3><p>Visual Studio Code · GitHub · Arduino IDE · VirtualBox</p></div>
           <div class="tool-block"><h3>IA &amp; système</h3><p>LM Studio · Mistral Studio · Ubuntu · Docker · Nextcloud</p></div>
@@ -130,35 +156,36 @@
       </div>
     </section>
 
-    <section id="ambitions" class="section section-deepblue">
-      <div class="section-inner">
-        <p class="section-num">08 / MES AMBITIONS</p>
-        <h2>Toujours aller plus loin.</h2>
-        <ol class="numbered-list two-col-list">
-          <li><span>01</span><strong>Développer mes propres logiciels</strong></li>
-          <li><span>02</span><strong>Améliorer Bourdon Cloud</strong></li>
-          <li><span>03</span><strong>Construire des assistants IA</strong></li>
-          <li><span>04</span><strong>Développer des applications utiles</strong></li>
-          <li><span>05</span><strong>Approfondir mes connaissances en programmation</strong></li>
-          <li><span>06</span><strong>Explorer les nouvelles technologies</strong></li>
-          <li><span>07</span><strong>Améliorer mes projets existants</strong></li>
-          <li><span>08</span><strong>Développer mon univers créatif</strong></li>
-        </ol>
-        <blockquote class="quote quote-light">« Chaque idée peut devenir un projet. »</blockquote>
+    <section id="ambitions" class="section section-night">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-num">07 — MES AMBITIONS</p>
+          <h2>Toujours aller plus loin.</h2>
+        </div>
+        <div class="ambitions-grid">
+          <div class="ambition"><span>01</span><strong>Développer mes propres logiciels</strong></div>
+          <div class="ambition"><span>02</span><strong>Améliorer Bourdon Cloud</strong></div>
+          <div class="ambition"><span>03</span><strong>Construire des assistants IA</strong></div>
+          <div class="ambition"><span>04</span><strong>Développer des applications utiles</strong></div>
+          <div class="ambition"><span>05</span><strong>Approfondir mes connaissances en programmation</strong></div>
+          <div class="ambition"><span>06</span><strong>Explorer les nouvelles technologies</strong></div>
+          <div class="ambition"><span>07</span><strong>Améliorer mes projets existants</strong></div>
+          <div class="ambition"><span>08</span><strong>Développer mon univers créatif</strong></div>
+        </div>
       </div>
     </section>
 
-    <section id="conclusion" class="section section-dark conclusion">
-      <div class="section-inner">
-        <p class="section-num">09 / CONCLUSION</p>
-        <h2>Ce n'est que le début.</h2>
-        <blockquote class="quote quote-light">
+    <section id="conclusion" class="section section-white conclusion">
+      <div class="container">
+        <p class="section-num">08 — CONCLUSION</p>
+        <h2 style="margin-bottom:28px;">Ce n'est que le début.</h2>
+        <p class="conclusion-quote">
           Chaque projet est une occasion d'apprendre.<br />
           Chaque difficulté est une occasion de progresser.<br />
           Chaque idée peut devenir quelque chose de concret.
-        </blockquote>
+        </p>
         <p>Je suis Paul le Bourdon. J'apprends, je crée et j'explore.</p>
-        <div class="portrait-final">
+        <div class="portrait-mini">
           <img src="assets/paul-portrait.png" alt="Portrait de Paul le Bourdon" />
         </div>
         <p class="final-line">IMAGINER. APPRENDRE. CRÉER.</p>
@@ -168,32 +195,14 @@
   </main>
 
   <footer class="site-footer">
-    <p>PAUL LE BOURDON — PORTFOLIO</p>
-    <a class="admin-link" href="/admin" title="Espace administrateur">Admin</a>
+    <div class="container footer-inner">
+      <p>PAUL LE BOURDON — PORTFOLIO</p>
+      <p>Apprendre. Créer. Explorer.</p>
+      <a href="/login">Connexion</a>
+    </div>
   </footer>
 
-  <button id="chat-toggle" class="chat-toggle" aria-label="Ouvrir l'assistant IA">
-    <span class="chat-toggle-dot"></span>
-    Bourdon AI
-  </button>
-
-  <div id="chat-panel" class="chat-panel" hidden>
-    <div class="chat-head">
-      <div>
-        <strong>Bourdon AI</strong>
-        <span>L'assistant du portfolio</span>
-      </div>
-      <button id="chat-close" aria-label="Fermer l'assistant">Fermer</button>
-    </div>
-    <div id="chat-messages" class="chat-messages"></div>
-    <form id="chat-form" class="chat-form">
-      <input id="chat-input" type="text" placeholder="Posez votre question…" autocomplete="off" />
-      <button type="submit">Envoyer</button>
-    </form>
-  </div>
-
   <script src="js/site.js"></script>
-  <script src="js/chat.js"></script>
   <script src="js/sw-register.js"></script>
 </body>
 </html>

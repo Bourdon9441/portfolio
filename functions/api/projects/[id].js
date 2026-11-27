@@ -1,7 +1,8 @@
-import { json, isAdmin, getProjects, saveProjects, normalizeTags } from '../../lib/store.js';
+import { json, getCurrentUser, getProjects, saveProjects, normalizeTags } from '../../lib/store.js';
 
 export async function onRequestPut({ request, env, params }) {
-  if (!(await isAdmin(request, env))) return json({ error: 'Non autorisé.' }, 401);
+  const user = await getCurrentUser(request, env);
+  if (!user || user.role !== 'admin') return json({ error: 'Non autorisé.' }, 401);
   const projects = await getProjects(env);
   const project = projects.find((p) => p.id === params.id);
   if (!project) return json({ error: 'Projet introuvable.' }, 404);
@@ -22,7 +23,8 @@ export async function onRequestPut({ request, env, params }) {
 }
 
 export async function onRequestDelete({ request, env, params }) {
-  if (!(await isAdmin(request, env))) return json({ error: 'Non autorisé.' }, 401);
+  const user = await getCurrentUser(request, env);
+  if (!user || user.role !== 'admin') return json({ error: 'Non autorisé.' }, 401);
   const projects = await getProjects(env);
   const before = projects.length;
   const next = projects.filter((p) => p.id !== params.id);

@@ -1,10 +1,16 @@
 import * as sessionApi from './functions/api/session.js';
+import * as registerApi from './functions/api/register.js';
 import * as loginApi from './functions/api/login.js';
 import * as logoutApi from './functions/api/logout.js';
 import * as projectsApi from './functions/api/projects.js';
 import * as projectApi from './functions/api/projects/[id].js';
+import * as usersApi from './functions/api/users.js';
+import * as userApi from './functions/api/users/[id].js';
+import * as messagesApi from './functions/api/messages.js';
+import * as replyApi from './functions/api/messages/reply.js';
+import * as filesApi from './functions/api/files.js';
+import * as fileApi from './functions/api/files/[id].js';
 import * as settingsApi from './functions/api/settings.js';
-import * as chatApi from './functions/api/chat.js';
 import { json } from './functions/lib/store.js';
 
 export default {
@@ -25,6 +31,7 @@ export default {
         );
       }
       if (path === '/api/session') return sessionApi.onRequestGet({ request, env });
+      if (path === '/api/register' && method === 'POST') return registerApi.onRequestPost({ request, env });
       if (path === '/api/login' && method === 'POST') return loginApi.onRequestPost({ request, env });
       if (path === '/api/logout' && method === 'POST') return logoutApi.onRequestPost({ request, env });
       if (path === '/api/projects') {
@@ -36,11 +43,28 @@ export default {
         if (method === 'PUT') return projectApi.onRequestPut({ request, env, params: { id } });
         if (method === 'DELETE') return projectApi.onRequestDelete({ request, env, params: { id } });
       }
-      if (path === '/api/settings') {
-        if (method === 'GET') return settingsApi.onRequestGet({ request, env });
-        if (method === 'POST') return settingsApi.onRequestPost({ request, env });
+      if (path === '/api/users' && method === 'GET') return usersApi.onRequestGet({ request, env });
+      if (path.startsWith('/api/users/') && method === 'DELETE') {
+        const id = decodeURIComponent(path.slice('/api/users/'.length));
+        return userApi.onRequestDelete({ request, env, params: { id } });
       }
-      if (path === '/api/chat' && method === 'POST') return chatApi.onRequestPost({ request, env });
+      if (path === '/api/messages') {
+        if (method === 'GET') return messagesApi.onRequestGet({ request, env });
+        if (method === 'POST') return messagesApi.onRequestPost({ request, env });
+      }
+      if (path === '/api/messages/reply' && method === 'POST') {
+        return replyApi.onRequestPost({ request, env });
+      }
+      if (path === '/api/files') {
+        if (method === 'GET') return filesApi.onRequestGet({ request, env });
+        if (method === 'POST') return filesApi.onRequestPost({ request, env });
+      }
+      if (path.startsWith('/api/files/')) {
+        const id = decodeURIComponent(path.slice('/api/files/'.length));
+        if (method === 'GET') return fileApi.onRequestGet({ request, env, params: { id } });
+        if (method === 'DELETE') return fileApi.onRequestDelete({ request, env, params: { id } });
+      }
+      if (path === '/api/settings' && method === 'POST') return settingsApi.onRequestPost({ request, env });
       return json({ error: 'Route inconnue.' }, 404);
     }
 

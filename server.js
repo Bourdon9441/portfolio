@@ -5,10 +5,14 @@ const path = require('path');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
-const SESSION_TTL = 1000 * 60 * 60 * 12;
+const SESSION_TTL = 1000 * 60 * 60 * 24;
+const INITIAL_ADMIN = { username: 'paul', password: 'bourdon-2026' };
+const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const DEFAULT_PROJECTS = [
   {
@@ -71,7 +75,7 @@ function loadDb() {
   try {
     return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
   } catch (e) {
-    const db = { projects: DEFAULT_PROJECTS, settings: {}, sessions: {} };
+    const db = { users: [], projects: DEFAULT_PROJECTS, messages: [], files: [], sessions: {} };
     saveDb(db);
     return db;
   }
@@ -84,33 +88,48 @@ function saveDb(db) {
 let db = loadDb();
 
 function hashPassword(password, salt) {
-  return crypto.scryptSync(password, salt, 64).toString('hex');
+  return crypto.scryptSync(password, salt, 32).toString('hex');
 }
 
-function setPassword(password) {
+function createUser(username, password, role = 'user') {
   const salt = crypto.randomBytes(16).toString('hex');
-  db.settings = Object.assign({}, db.settings, {
+  const user = {
+    id: crypto.randomUUID(),
+    username,
     salt,
-    passwordHash: hashPassword(password, salt)
-  });
+    hash: hashPassword(password, salt),
+    role,
+    createdAt: new Date().toISOString()
+  };
+  db.users.push(user);
+  saveDb(db);
+  return user;
+}
+
+if (!db.users || db.users.length === 0) {
+  db.users = [];
+  createUser(INITIAL_ADMIN.username, process.env.ADMIN_PASSWORD || INITIAL_ADMIN.password, 'admin');
   saveDb(db);
 }
 
-if (!db.settings || !db.settings.passwordHash) {
-  setPassword(process.env.ADMIN_PASSWORD || 'bourdon-2026');
+function validUsername(username) {
+  return /^[a-zA-Z0-9_.-]{3,20}$/.test(String(username || ''));
 }
 
-function verifyPassword(password) {
-  if (!db.settings.passwordHash || !db.settings.salt) return false;
-  const hash = hashPassword(password, db.settings.salt);
+function findUser(username) {
+  return db.users.find((u) => u.username.toLowerCase() === String(username).toLowerCase()) || null;
+}
+
+function verifyPassword(user, password) {
+  const hash = hashPassword(password, user.salt);
   const a = Buffer.from(hash, 'hex');
-  const b = Buffer.from(db.settings.passwordHash, 'hex');
+  const b = Buffer.from(user.hash, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function createSession() {
+function createSession(user) {
   const token = crypto.randomBytes(32).toString('hex');
-  db.sessions[token] = { created: Date.now() };
+  db.sessions[token] = { userId: user.id, username: user.username, role: user.role, created: Date.now() };
   for (const [t, s] of Object.entries(db.sessions)) {
     if (Date.now() - s.created > SESSION_TTL) delete db.sessions[t];
   }
@@ -118,25 +137,57 @@ function createSession() {
   return token;
 }
 
-function isValidSession(token) {
-  const s = db.sessions[token];
-  return !!s && Date.now() - s.created < SESSION_TTL;
+function getSessionUser(req) {
+  const match = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
+  if (!match) return null;
+  const s = db.sessions[match[1]];
+  if (!s || Date.now() - s.created > SESSION_TTL) return null;
+  return { userId: s.userId, username: s.username, role: s.role };
 }
 
-function destroySession(token) {
-  delete db.sessions[token];
-  saveDb(db);
+function destroySession(req) {
+  const match = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
+  if (match) {
+    delete db.sessions[match[1]];
+    saveDb(db);
+  }
+}
+
+function normalizeTags(tags) {
+  if (Array.isArray(tags)) return tags.map((t) => String(t).trim()).filter(Boolean);
+  return String(tags || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
 }
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
-});
+function page(name) {
+  return (req, res) => res.sendFile(path.join(__dirname, 'public', name));
+}
+app.get('/admin', page('admin.html'));
+app.get('/login', page('login.html'));
+app.get('/compte', page('compte.html'));
 
 const loginAttempts = {};
+
+app.post('/api/register', (req, res) => {
+  const { username, password } = req.body || {};
+  if (!validUsername(username)) {
+    return res.status(400).json({ error: "Le nom d'utilisateur doit contenir entre 3 et 20 caractères (lettres, chiffres, _ . -)." });
+  }
+  if (!password || String(password).length < 6) {
+    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+  }
+  if (findUser(username)) {
+    return res.status(409).json({ error: "Ce nom d'utilisateur est déjà pris." });
+  }
+  const user = createUser(String(username).trim(), String(password), 'user');
+  res.status(201).json({ ok: true, username: user.username, role: user.role });
+});
 
 app.post('/api/login', (req, res) => {
   const ip = req.ip;
@@ -145,50 +196,62 @@ app.post('/api/login', (req, res) => {
   if (rec.until > now) {
     return res.status(429).json({ error: 'Trop de tentatives. Réessayez dans quelques minutes.' });
   }
-  const { password } = req.body || {};
-  if (!password || !verifyPassword(password)) {
+  const { username, password } = req.body || {};
+  const user = findUser(username);
+  if (!user || !verifyPassword(user, String(password || ''))) {
     rec.count += 1;
     if (rec.count >= 5) {
       rec.count = 0;
       rec.until = now + 1000 * 60 * 5;
     }
     loginAttempts[ip] = rec;
-    return res.status(401).json({ error: 'Mot de passe incorrect.' });
+    return res.status(401).json({ error: "Nom d'utilisateur ou mot de passe incorrect." });
   }
   delete loginAttempts[ip];
-  const token = createSession();
+  const token = createSession(user);
   res.setHeader(
     'Set-Cookie',
     `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}`
   );
-  res.json({ ok: true });
+  res.json({ ok: true, username: user.username, role: user.role });
 });
 
 app.post('/api/logout', (req, res) => {
-  const token = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
-  if (token) destroySession(token[1]);
+  destroySession(req);
   res.json({ ok: true });
 });
 
-function requireAdmin(req, res, next) {
-  const token = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
-  if (!token || !isValidSession(token[1])) {
-    return res.status(401).json({ error: 'Non autorisé.' });
+app.get('/api/session', (req, res) => {
+  const user = getSessionUser(req);
+  if (!user) return res.json({ loggedIn: false, role: null });
+  res.json({ loggedIn: true, username: user.username, role: user.role });
+});
+
+function requireAuth(req, res) {
+  const user = getSessionUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Non autorisé.' });
+    return null;
   }
-  next();
+  return user;
 }
 
-app.get('/api/session', (req, res) => {
-  const token = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
-  res.json({ admin: !!(token && isValidSession(token[1])) });
-});
+function requireAdmin(req, res) {
+  const user = getSessionUser(req);
+  if (!user || user.role !== 'admin') {
+    res.status(401).json({ error: 'Non autorisé.' });
+    return null;
+  }
+  return user;
+}
 
 app.get('/api/projects', (req, res) => {
   const projects = [...db.projects].sort((a, b) => (a.order || 0) - (b.order || 0));
   res.json({ projects });
 });
 
-app.post('/api/projects', requireAdmin, (req, res) => {
+app.post('/api/projects', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const { name, status, summary, description, tags, order } = req.body || {};
   if (!name || !String(name).trim()) {
     return res.status(400).json({ error: 'Le nom du projet est obligatoire.' });
@@ -200,12 +263,7 @@ app.post('/api/projects', requireAdmin, (req, res) => {
     status: String(status || 'CONCEPT').trim(),
     summary: String(summary || '').trim(),
     description: String(description || '').trim(),
-    tags: Array.isArray(tags)
-      ? tags.map((t) => String(t).trim()).filter(Boolean)
-      : String(tags || '')
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
+    tags: normalizeTags(tags),
     order: Number.isFinite(+order) && order !== '' ? +order : maxOrder + 1
   };
   db.projects.push(project);
@@ -213,7 +271,8 @@ app.post('/api/projects', requireAdmin, (req, res) => {
   res.status(201).json({ project });
 });
 
-app.put('/api/projects/:id', requireAdmin, (req, res) => {
+app.put('/api/projects/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const project = db.projects.find((p) => p.id === req.params.id);
   if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
   const { name, status, summary, description, tags, order } = req.body || {};
@@ -221,20 +280,14 @@ app.put('/api/projects/:id', requireAdmin, (req, res) => {
   if (status !== undefined) project.status = String(status).trim();
   if (summary !== undefined) project.summary = String(summary).trim();
   if (description !== undefined) project.description = String(description).trim();
-  if (tags !== undefined) {
-    project.tags = Array.isArray(tags)
-      ? tags.map((t) => String(t).trim()).filter(Boolean)
-      : String(tags)
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean);
-  }
+  if (tags !== undefined) project.tags = normalizeTags(tags);
   if (order !== undefined && Number.isFinite(+order)) project.order = +order;
   saveDb(db);
   res.json({ project });
 });
 
-app.delete('/api/projects/:id', requireAdmin, (req, res) => {
+app.delete('/api/projects/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const before = db.projects.length;
   db.projects = db.projects.filter((p) => p.id !== req.params.id);
   if (db.projects.length === before) return res.status(404).json({ error: 'Projet introuvable.' });
@@ -242,89 +295,192 @@ app.delete('/api/projects/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/settings', requireAdmin, (req, res) => {
+app.get('/api/users', (req, res) => {
+  if (!requireAdmin(req, res)) return;
   res.json({
-    hasMistralKey: !!(db.settings.mistralKey && db.settings.mistralKey.length > 0),
-    hasEnvKey: !!process.env.MISTRAL_API_KEY
+    users: db.users.map((u) => ({ id: u.id, username: u.username, role: u.role, createdAt: u.createdAt }))
   });
 });
 
-app.post('/api/settings', requireAdmin, (req, res) => {
-  const { mistralKey, newPassword } = req.body || {};
-  if (mistralKey !== undefined) {
-    db.settings.mistralKey = String(mistralKey).trim();
+app.delete('/api/users/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const target = db.users.find((u) => u.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Compte introuvable.' });
+  if (target.role === 'admin') {
+    return res.status(400).json({ error: 'Le compte administrateur ne peut pas être supprimé.' });
   }
-  if (newPassword) {
-    if (String(newPassword).length < 8) {
-      return res.status(400).json({ error: 'Le nouveau mot de passe doit faire au moins 8 caractères.' });
-    }
-    setPassword(String(newPassword));
+  db.users = db.users.filter((u) => u.id !== req.params.id);
+  db.messages = db.messages.filter((m) => m.userId !== req.params.id);
+  for (const f of db.files.filter((f) => f.userId === req.params.id)) {
+    try { fs.unlinkSync(path.join(UPLOADS_DIR, f.id)); } catch (e) { /* déjà absent */ }
+  }
+  db.files = db.files.filter((f) => f.userId !== req.params.id);
+  for (const [t, s] of Object.entries(db.sessions)) {
+    if (s.userId === req.params.id) delete db.sessions[t];
   }
   saveDb(db);
   res.json({ ok: true });
 });
 
-function getMistralKey() {
-  if (process.env.MISTRAL_API_KEY) return process.env.MISTRAL_API_KEY;
-  if (db.settings.mistralKey) return db.settings.mistralKey;
-  return null;
+app.get('/api/messages', (req, res) => {
+  const user = requireAuth(req, res);
+  if (!user) return;
+  if (user.role === 'admin') {
+    const threads = {};
+    for (const m of db.messages) {
+      if (!threads[m.userId]) threads[m.userId] = { userId: m.userId, username: m.username, messages: [] };
+      threads[m.userId].messages.push(m);
+    }
+    return res.json({ threads: Object.values(threads) });
+  }
+  res.json({ thread: db.messages.filter((m) => m.userId === user.userId) });
+});
+
+app.post('/api/messages', (req, res) => {
+  const user = requireAuth(req, res);
+  if (!user) return;
+  const text = String((req.body && req.body.text) || '').trim();
+  if (!text) return res.status(400).json({ error: 'Le message est vide.' });
+  if (text.length > 2000) return res.status(400).json({ error: 'Le message est trop long (2000 caractères maximum).' });
+  const message = {
+    id: crypto.randomUUID(),
+    userId: user.userId,
+    username: user.username,
+    from: user.role === 'admin' ? 'admin' : 'user',
+    text,
+    at: new Date().toISOString()
+  };
+  db.messages.push(message);
+  saveDb(db);
+  res.status(201).json({ message });
+});
+
+app.post('/api/messages/reply', (req, res) => {
+  const user = requireAdmin(req, res);
+  if (!user) return;
+  const text = String((req.body && req.body.text) || '').trim();
+  const userId = String((req.body && req.body.userId) || '');
+  if (!text) return res.status(400).json({ error: 'Le message est vide.' });
+  if (text.length > 2000) return res.status(400).json({ error: 'Le message est trop long (2000 caractères maximum).' });
+  const thread = db.messages.find((m) => m.userId === userId);
+  if (!thread) return res.status(404).json({ error: 'Conversation introuvable.' });
+  const message = {
+    id: crypto.randomUUID(),
+    userId,
+    username: thread.username,
+    from: 'admin',
+    text,
+    at: new Date().toISOString()
+  };
+  db.messages.push(message);
+  saveDb(db);
+  res.status(201).json({ message });
+});
+
+app.post('/api/files', (req, res) => {
+  const user = getSessionUser(req);
+  if (!user) return res.status(401).json({ error: 'Non autorisé.' });
+  const webRequest = new Request('http://local' + req.originalUrl, {
+    method: 'POST',
+    headers: {
+      cookie: req.headers.cookie || '',
+      'content-type': req.headers['content-type'] || ''
+    },
+    body: req,
+    duplex: 'half'
+  });
+  handleUpload(webRequest, user).then(
+    (result) => {
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      res.status(201).json({ file: result.file });
+    },
+    (err) => {
+      console.error('Upload error:', err.message);
+      res.status(500).json({ error: "Erreur pendant l'envoi du fichier." });
+    }
+  );
+});
+
+async function handleUpload(webRequest, user) {
+  let form;
+  try {
+    form = await webRequest.formData();
+  } catch (e) {
+    return { error: 'Envoi invalide.', status: 400 };
+  }
+  const file = form.get('file');
+  if (!file || typeof file === 'string') return { error: 'Aucun fichier reçu.', status: 400 };
+  if (file.size > MAX_FILE_SIZE) return { error: 'Fichier trop lourd (15 Mo maximum).', status: 413 };
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const id = crypto.randomUUID();
+  const meta = {
+    id,
+    userId: user.userId,
+    username: user.username,
+    name: String(file.name || 'fichier').slice(0, 120),
+    size: buffer.byteLength,
+    type: String(file.type || 'application/octet-stream').slice(0, 100),
+    note: String(form.get('note') || '').trim().slice(0, 300),
+    at: new Date().toISOString()
+  };
+  fs.writeFileSync(path.join(UPLOADS_DIR, id), buffer);
+  db.files.push(meta);
+  saveDb(db);
+  return { file: meta };
 }
 
-const SYSTEM_PROMPT = `Tu es Bourdon AI, l'assistant du portfolio personnel de Paul le Bourdon, un jeune passionné de technologie vivant à Rennes, France. Tu réponds toujours en français, de façon concise, chaleureuse et honnête. Tu ne promets rien au nom de Paul et tu n'inventes pas de fonctionnalités terminées : les projets sont présentés selon leur état réel.
+app.get('/api/files', (req, res) => {
+  const user = requireAuth(req, res);
+  if (!user) return;
+  const list = (user.role === 'admin' ? db.files : db.files.filter((f) => f.userId === user.userId)).sort(
+    (a, b) => (b.at || '').localeCompare(a.at || '')
+  );
+  res.json({ files: list });
+});
 
-Voici les informations sur Paul :
-- Philosophie : « Imaginer, apprendre, créer. Chaque idée peut devenir un projet. » Slogan : « Apprendre. Créer. Explorer. »
-- Passions : informatique, programmation, intelligence artificielle, réseaux & cloud, jeux vidéo, cartes Pokémon, cartographie, voyages, création graphique.
-- Compétences : HTML, CSS, JavaScript, Python, Visual Studio Code ; Ubuntu, Docker, Docker Compose, Nextcloud, MariaDB, Redis ; LM Studio, Mistral Studio, modèles IA locaux, agents IA ; Arduino IDE, M5StickC Plus 2 ; Canva, design d'interfaces.
-- Projets : BOURDON CLOUD (en service — cloud personnel Nextcloud sur Raspberry Pi 4 avec Docker, MariaDB, Redis) ; BOURDON BOARD (en développement — tableau de bord web personnalisable avec widgets et intégrations API) ; BOURDON AI (en développement — assistant intelligent avec LM Studio et modèles locaux) ; BOURDONVOIS (concept — assistant vocal pour Windows) ; POKEVALUE (concept — organisation et estimation de collection de cartes Pokémon) ; M5STICKC PLUS 2 (en cours — mini-écran connecté : météo, heure, statut du serveur, gyroscope).
-- Matériel : Dell 14 Plus 2-in-1 (Intel Core Ultra 5 226V, 16 Go de RAM) ; Raspberry Pi 4 sous Ubuntu avec Docker, Nextcloud, MariaDB, Redis (24 h/24) ; M5StickC Plus 2 ; iPhone SE 1re génération, clavier Logitech K380, souris Attack Shark X6.
-- Ambitions : développer ses propres logiciels, améliorer Bourdon Cloud, construire des assistants IA, développer des applications utiles, approfondir la programmation, explorer les nouvelles technologies.
-
-Si on te pose une question sur Paul, réponds à partir de ces informations. Si l'information n'est pas dans la liste, dis-le simplement et propose de le contacter.`;
-
-app.post('/api/chat', async (req, res) => {
-  const key = getMistralKey();
-  const { messages } = req.body || {};
-  if (!Array.isArray(messages) || messages.length === 0) {
-    return res.status(400).json({ error: 'Message manquant.' });
+app.get('/api/files/:id', (req, res) => {
+  const user = requireAuth(req, res);
+  if (!user) return;
+  const meta = db.files.find((f) => f.id === req.params.id);
+  if (!meta) return res.status(404).json({ error: 'Fichier introuvable.' });
+  if (user.role !== 'admin' && meta.userId !== user.userId) {
+    return res.status(403).json({ error: 'Non autorisé.' });
   }
-  if (!key) {
-    return res.status(503).json({
-      error:
-        "L'assistant IA n'est pas encore configuré. L'administrateur du site peut ajouter une clé API Mistral dans l'espace admin.",
-      notConfigured: true
-    });
+  const file = path.join(UPLOADS_DIR, meta.id);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'Fichier introuvable.' });
+  res.setHeader('Content-Type', meta.type || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${meta.name.replace(/"/g, '')}"`);
+  fs.createReadStream(file).pipe(res);
+});
+
+app.delete('/api/files/:id', (req, res) => {
+  const user = requireAuth(req, res);
+  if (!user) return;
+  const meta = db.files.find((f) => f.id === req.params.id);
+  if (!meta) return res.status(404).json({ error: 'Fichier introuvable.' });
+  if (user.role !== 'admin' && meta.userId !== user.userId) {
+    return res.status(403).json({ error: 'Non autorisé.' });
   }
-  try {
-    const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`
-      },
-      body: JSON.stringify({
-        model: 'mistral-small-latest',
-        temperature: 0.6,
-        max_tokens: 500,
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages]
-      })
-    });
-    if (!response.ok) {
-      const text = await response.text();
-      console.error('Mistral API error:', response.status, text.slice(0, 300));
-      return res.status(502).json({ error: "L'assistant IA est momentanément indisponible." });
+  try { fs.unlinkSync(path.join(UPLOADS_DIR, meta.id)); } catch (e) { /* déjà absent */ }
+  db.files = db.files.filter((f) => f.id !== req.params.id);
+  saveDb(db);
+  res.json({ ok: true });
+});
+
+app.post('/api/settings', (req, res) => {
+  const user = requireAdmin(req, res);
+  if (!user) return;
+  const target = db.users.find((u) => u.id === user.userId);
+  const newPassword = req.body && req.body.newPassword;
+  if (newPassword) {
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({ error: 'Le nouveau mot de passe doit faire au moins 8 caractères.' });
     }
-    const data = await response.json();
-    const reply =
-      data.choices && data.choices[0] && data.choices[0].message
-        ? data.choices[0].message.content
-        : null;
-    if (!reply) return res.status(502).json({ error: "Réponse invalide de l'assistant IA." });
-    res.json({ reply });
-  } catch (err) {
-    console.error('Mistral API exception:', err.message);
-    res.status(502).json({ error: "L'assistant IA est momentanément indisponible." });
+    target.salt = crypto.randomBytes(16).toString('hex');
+    target.hash = hashPassword(String(newPassword), target.salt);
+    saveDb(db);
   }
+  res.json({ ok: true });
 });
 
 app.listen(PORT, () => {
