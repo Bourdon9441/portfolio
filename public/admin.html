@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin — Paul le Bourdon</title>
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#101827" />
+  <meta name="theme-color" content="#000000" />
   <link rel="icon" href="assets/favicon-64.png" type="image/png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/pwa-icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body class="auth-body">
@@ -27,15 +27,210 @@
 
   <main class="panel-main">
     <h1 class="panel-title">Espace admin</h1>
-    <p class="panel-sub">Projets, comptes, messages, fichiers et réglages — tout se pilote ici.</p>
+    <p class="panel-sub">Contenu, projets, comptes, messages, fichiers et réglages — tout se pilote ici.</p>
 
     <nav class="tabs-light" aria-label="Sections admin">
-      <button type="button" class="active" data-tab="projets">Projets</button>
+      <button type="button" class="active" data-tab="contenu">Contenu</button>
+      <button type="button" data-tab="projets">Projets</button>
       <button type="button" data-tab="comptes">Comptes</button>
       <button type="button" data-tab="messages">Messages</button>
       <button type="button" data-tab="fichiers">Fichiers</button>
       <button type="button" data-tab="reglages">Réglages</button>
     </nav>
+
+    <section id="tab-contenu" class="tab-panel">
+      <div class="card">
+        <h2>Contenu du site</h2>
+        <p class="card-hint">Modifiez librement chaque texte du site. Les listes s'écrivent ligne par ligne : « Titre | Texte » (une entrée par ligne), sauf les ambitions et les paragraphes (une ligne = un élément) et les mots-clés (séparés par des virgules).</p>
+        <form id="content-form" class="form-grid">
+          <h2 class="field-wide" style="margin-top:0.5rem">Accueil (hero)</h2>
+          <div class="field field-wide">
+            <label for="content-hero-kicker">Sur-titre (kicker)</label>
+            <input id="content-hero-kicker" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-hero-title">Grand titre (retour à la ligne = saut de ligne)</label>
+            <textarea id="content-hero-title" rows="2"></textarea>
+          </div>
+          <div class="field field-wide">
+            <label for="content-hero-sub">Sous-titre</label>
+            <textarea id="content-hero-sub" rows="3"></textarea>
+          </div>
+          <div class="field">
+            <label for="content-hero-ctaPrimary">Bouton principal</label>
+            <input id="content-hero-ctaPrimary" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-hero-ctaSecondary">Bouton secondaire</label>
+            <input id="content-hero-ctaSecondary" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-hero-meta">Infos (Label | Valeur, une par ligne)</label>
+            <textarea id="content-hero-meta" rows="3"></textarea>
+          </div>
+          <div class="field field-wide">
+            <label for="content-hero-quote">Citation sous la photo</label>
+            <textarea id="content-hero-quote" rows="2"></textarea>
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Qui suis-je</h2>
+          <div class="field">
+            <label for="content-about-num">Numéro de section</label>
+            <input id="content-about-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-about-title">Titre</label>
+            <input id="content-about-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-about-paragraphs">Paragraphes (une ligne = un paragraphe)</label>
+            <textarea id="content-about-paragraphs" rows="5"></textarea>
+          </div>
+          <div class="field field-wide">
+            <label for="content-about-quote">Citation</label>
+            <textarea id="content-about-quote" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="content-about-keywords">Mots-clés (séparés par des virgules)</label>
+            <input id="content-about-keywords" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-about-method">Méthode</label>
+            <input id="content-about-method" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-about-status">Statut affiché</label>
+            <input id="content-about-status" type="text" />
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Passions</h2>
+          <div class="field">
+            <label for="content-passions-num">Numéro de section</label>
+            <input id="content-passions-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-passions-title">Titre</label>
+            <input id="content-passions-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-passions-items">Liste (Titre | Texte, une par ligne)</label>
+            <textarea id="content-passions-items" rows="6"></textarea>
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Compétences</h2>
+          <div class="field">
+            <label for="content-skills-num">Numéro de section</label>
+            <input id="content-skills-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-skills-title">Titre</label>
+            <input id="content-skills-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-skills-sub">Sous-titre</label>
+            <input id="content-skills-sub" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-skills-groups">Groupes (Titre | item, item, item — une ligne par groupe)</label>
+            <textarea id="content-skills-groups" rows="6"></textarea>
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Projets (titre de section)</h2>
+          <div class="field">
+            <label for="content-projects-num">Numéro de section</label>
+            <input id="content-projects-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-projects-title">Titre</label>
+            <input id="content-projects-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-projects-sub">Sous-titre</label>
+            <input id="content-projects-sub" type="text" />
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Matériel</h2>
+          <div class="field">
+            <label for="content-hardware-num">Numéro de section</label>
+            <input id="content-hardware-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-hardware-title">Titre</label>
+            <input id="content-hardware-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-hardware-items">Liste (Titre | Texte, une par ligne)</label>
+            <textarea id="content-hardware-items" rows="5"></textarea>
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Outils</h2>
+          <div class="field">
+            <label for="content-tools-num">Numéro de section</label>
+            <input id="content-tools-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-tools-title">Titre</label>
+            <input id="content-tools-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-tools-groups">Groupes (Titre | item · item · item — une ligne par groupe)</label>
+            <textarea id="content-tools-groups" rows="4"></textarea>
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Ambitions</h2>
+          <div class="field">
+            <label for="content-ambitions-num">Numéro de section</label>
+            <input id="content-ambitions-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-ambitions-title">Titre</label>
+            <input id="content-ambitions-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-ambitions-items">Ambitions (une par ligne)</label>
+            <textarea id="content-ambitions-items" rows="6"></textarea>
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Conclusion</h2>
+          <div class="field">
+            <label for="content-conclusion-num">Numéro de section</label>
+            <input id="content-conclusion-num" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-conclusion-title">Titre</label>
+            <input id="content-conclusion-title" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-conclusion-quote">Citation (une ligne = une phrase)</label>
+            <textarea id="content-conclusion-quote" rows="3"></textarea>
+          </div>
+          <div class="field field-wide">
+            <label for="content-conclusion-text">Texte</label>
+            <input id="content-conclusion-text" type="text" />
+          </div>
+          <div class="field field-wide">
+            <label for="content-conclusion-finalLine">Ligne finale</label>
+            <input id="content-conclusion-finalLine" type="text" />
+          </div>
+
+          <h2 class="field-wide" style="margin-top:0.5rem">Pied de page</h2>
+          <div class="field">
+            <label for="content-footer-line1">Ligne 1</label>
+            <input id="content-footer-line1" type="text" />
+          </div>
+          <div class="field">
+            <label for="content-footer-line2">Ligne 2</label>
+            <input id="content-footer-line2" type="text" />
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn">Enregistrer le contenu</button>
+          </div>
+          <p id="content-info" class="form-error" hidden></p>
+          <p id="content-success" class="form-success" hidden></p>
+        </form>
+      </div>
+    </section>
 
     <section id="tab-projets" class="tab-panel">
       <div class="card">
@@ -125,6 +320,7 @@
     </section>
   </main>
 
+  <script src="js/defaults.js"></script>
   <script src="js/admin.js"></script>
   <script src="js/sw-register.js"></script>
 </body>

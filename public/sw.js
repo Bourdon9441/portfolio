@@ -1,10 +1,11 @@
-const CACHE = 'portfolio-v2';
+const CACHE = 'portfolio-v3';
 const SHELL = [
   '/',
   '/login',
   '/compte',
   '/admin',
   '/css/style.css',
+  '/js/defaults.js',
   '/js/site.js',
   '/js/login.js',
   '/js/compte.js',

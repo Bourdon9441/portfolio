@@ -11,6 +11,7 @@ import * as replyApi from './functions/api/messages/reply.js';
 import * as filesApi from './functions/api/files.js';
 import * as fileApi from './functions/api/files/[id].js';
 import * as settingsApi from './functions/api/settings.js';
+import * as contentApi from './functions/api/content.js';
 import { json } from './functions/lib/store.js';
 
 export default {
@@ -65,6 +66,10 @@ export default {
         if (method === 'DELETE') return fileApi.onRequestDelete({ request, env, params: { id } });
       }
       if (path === '/api/settings' && method === 'POST') return settingsApi.onRequestPost({ request, env });
+      if (path === '/api/content') {
+        if (method === 'GET') return contentApi.onRequestGet({ request, env });
+        if (method === 'PUT') return contentApi.onRequestPut({ request, env });
+      }
       return json({ error: 'Route inconnue.' }, 404);
     }
 

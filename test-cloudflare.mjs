@@ -164,6 +164,27 @@ async function main() {
   r = await call(env, '/api/messages', { headers: { Cookie: userCookie } });
   check('visiteur voit la reponse admin', r.data.thread.length === 2 && r.data.thread[1].from === 'admin', r.data);
 
+  console.log('# Contenu (Cloudflare Workers)');
+  r = await call(env, '/api/content');
+  check('contenu public avec valeurs par defaut', r.status === 200 && r.data.content && r.data.content.hero && r.data.content.hero.kicker, r.data.content && r.data.content.hero);
+  r = await call(env, '/api/content', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hero: { kicker: 'HACK' } })
+  });
+  check('modifier contenu sans compte => 401', r.status === 401);
+  r = await call(env, '/api/content', {
+    method: 'PUT', headers: { Cookie: userCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hero: { kicker: 'HACK' } })
+  });
+  check('modifier contenu en visiteur => 401', r.status === 401);
+  r = await call(env, '/api/content', {
+    method: 'PUT', headers: adminHeaders,
+    body: JSON.stringify({ hero: { kicker: 'TEST KICKER' } })
+  });
+  check('admin modifie le contenu', r.status === 200, r.status);
+  r = await call(env, '/api/content');
+  check('contenu modifie visible publiquement', r.data.content.hero.kicker === 'TEST KICKER', r.data.content && r.data.content.hero);
+
   console.log('# Projets (admin)');
   r = await call(env, '/api/projects', {
     method: 'POST', headers: adminHeaders,

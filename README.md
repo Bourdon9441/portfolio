@@ -2,9 +2,10 @@
 
 Site portfolio personnel avec :
 
-- **Site public** : présentation de Paul, ses passions, compétences, projets, matériel, outils et ambitions (fidèle à la charte du portfolio PDF).
+- **Site public** : présentation de Paul, ses passions, compétences, projets, matériel, outils et ambitions, avec un **design « Nothing OS »** (fond noir, typographie point-matrice Doto, accent rouge).
 - **Comptes utilisateurs** : n'importe qui peut créer un compte sur `/login`. Un compte visiteur peut uniquement **écrire des messages à Paul** et **partager des fichiers avec lui** (15 Mo max par fichier).
-- **Espace admin** : page séparée sur `/admin` (compte `paul`), avec 5 onglets :
+- **Espace admin** : page séparée sur `/admin` (compte `paul`), avec 6 onglets :
+  - **Contenu** : modifier hyper simplement **tous les textes du site** (accueil, qui suis-je, passions, compétences, projets, matériel, outils, ambitions, conclusion, pied de page) — chaque section est un petit formulaire, on enregistre et le site est à jour ;
   - **Projets** : ajouter / modifier / réordonner / supprimer les projets du site public ;
   - **Comptes** : voir et supprimer les comptes visiteurs (leurs messages et fichiers sont supprimés avec) ;
   - **Messages** : tous les fils de discussion, avec réponse directe à chaque visiteur ;
@@ -72,7 +73,7 @@ portfolio/
     ├── index.html
     ├── login.html         # Connexion / création de compte
     ├── compte.html        # Espace visiteur (messages + fichiers)
-    ├── admin.html         # Espace admin (5 onglets)
+    ├── admin.html         # Espace admin (6 onglets)
     └── css/  js/  assets/
 ```
 

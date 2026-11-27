@@ -57,6 +57,7 @@
       if (btn.dataset.tab === 'messages') loadThreads();
       if (btn.dataset.tab === 'fichiers') loadFiles();
       if (btn.dataset.tab === 'comptes') loadUsers();
+      if (btn.dataset.tab === 'contenu') loadContent();
     });
   });
 
@@ -326,6 +327,94 @@
     });
   }
 
+  const CONTENT_FIELDS = [
+    ['hero', 'kicker', 'content-hero-kicker'],
+    ['hero', 'title', 'content-hero-title'],
+    ['hero', 'sub', 'content-hero-sub'],
+    ['hero', 'ctaPrimary', 'content-hero-ctaPrimary'],
+    ['hero', 'ctaSecondary', 'content-hero-ctaSecondary'],
+    ['hero', 'meta', 'content-hero-meta'],
+    ['hero', 'quote', 'content-hero-quote'],
+    ['about', 'num', 'content-about-num'],
+    ['about', 'title', 'content-about-title'],
+    ['about', 'paragraphs', 'content-about-paragraphs'],
+    ['about', 'quote', 'content-about-quote'],
+    ['about', 'keywords', 'content-about-keywords'],
+    ['about', 'method', 'content-about-method'],
+    ['about', 'status', 'content-about-status'],
+    ['passions', 'num', 'content-passions-num'],
+    ['passions', 'title', 'content-passions-title'],
+    ['passions', 'items', 'content-passions-items'],
+    ['skills', 'num', 'content-skills-num'],
+    ['skills', 'title', 'content-skills-title'],
+    ['skills', 'sub', 'content-skills-sub'],
+    ['skills', 'groups', 'content-skills-groups'],
+    ['projects', 'num', 'content-projects-num'],
+    ['projects', 'title', 'content-projects-title'],
+    ['projects', 'sub', 'content-projects-sub'],
+    ['hardware', 'num', 'content-hardware-num'],
+    ['hardware', 'title', 'content-hardware-title'],
+    ['hardware', 'items', 'content-hardware-items'],
+    ['tools', 'num', 'content-tools-num'],
+    ['tools', 'title', 'content-tools-title'],
+    ['tools', 'groups', 'content-tools-groups'],
+    ['ambitions', 'num', 'content-ambitions-num'],
+    ['ambitions', 'title', 'content-ambitions-title'],
+    ['ambitions', 'items', 'content-ambitions-items'],
+    ['conclusion', 'num', 'content-conclusion-num'],
+    ['conclusion', 'title', 'content-conclusion-title'],
+    ['conclusion', 'quote', 'content-conclusion-quote'],
+    ['conclusion', 'text', 'content-conclusion-text'],
+    ['conclusion', 'finalLine', 'content-conclusion-finalLine'],
+    ['footer', 'line1', 'content-footer-line1'],
+    ['footer', 'line2', 'content-footer-line2']
+  ];
+
+  function defaultContent() {
+    return window.DEFAULT_CONTENT || {};
+  }
+
+  async function loadContent() {
+    let content = defaultContent();
+    try {
+      const data = await api('/api/content');
+      if (data.content) content = { ...defaultContent(), ...data.content };
+    } catch (err) {
+      showError('content-info', 'Chargement du contenu impossible : ' + err.message);
+      return;
+    }
+    CONTENT_FIELDS.forEach(([section, key, fieldId]) => {
+      const input = document.getElementById(fieldId);
+      if (!input) return;
+      const value = content[section] ? content[section][key] : '';
+      input.value = value === undefined || value === null ? '' : String(value);
+    });
+  }
+
+  document.getElementById('content-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    document.getElementById('content-info').hidden = true;
+    document.getElementById('content-success').hidden = true;
+    const content = {};
+    CONTENT_FIELDS.forEach(([section, key, fieldId]) => {
+      const input = document.getElementById(fieldId);
+      if (!input) return;
+      if (!content[section]) content[section] = {};
+      content[section][key] = input.value;
+    });
+    try {
+      await api('/api/content', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(content)
+      });
+      document.getElementById('content-success').textContent = 'Contenu enregistr\u00e9 \u2014 le site est \u00e0 jour.';
+      document.getElementById('content-success').hidden = false;
+    } catch (err) {
+      showError('content-info', err.message);
+    }
+  });
+
   document.getElementById('settings-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     document.getElementById('settings-info').hidden = true;
@@ -354,6 +443,7 @@
       }
       document.getElementById('whoami').textContent = data.username;
       await loadProjects();
+      await loadContent();
     } catch (err) {
       window.location.href = '/login';
     }

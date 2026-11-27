@@ -230,6 +230,27 @@ async function main() {
     r = await call('/api/messages', { headers: { Cookie: userCookie } });
     check('fil du visiteur intact apres suppression intrus', r.data.thread.length === 2, r.data);
 
+    console.log('# Contenu');
+    r = await call('/api/content');
+    check('contenu public accessible', r.status === 200 && r.data.content && typeof r.data.content === 'object', r.status);
+    r = await call('/api/content', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hero: { kicker: 'HACK' } })
+    });
+    check('modifier contenu sans compte => 401', r.status === 401);
+    r = await call('/api/content', {
+      method: 'PUT', headers: { Cookie: userCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hero: { kicker: 'HACK' } })
+    });
+    check('modifier contenu en visiteur => 401', r.status === 401);
+    r = await call('/api/content', {
+      method: 'PUT', headers: adminHeaders,
+      body: JSON.stringify({ hero: { kicker: 'TEST KICKER' } })
+    });
+    check('admin modifie le contenu', r.status === 200, r.status);
+    r = await call('/api/content');
+    check('contenu modifie visible publiquement', r.data.content.hero && r.data.content.hero.kicker === 'TEST KICKER', r.data.content && r.data.content.hero);
+
     r = await call('/api/settings', {
       method: 'POST', headers: adminHeaders,
       body: JSON.stringify({ newPassword: 'court' })

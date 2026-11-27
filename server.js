@@ -75,7 +75,7 @@ function loadDb() {
   try {
     return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
   } catch (e) {
-    const db = { users: [], projects: DEFAULT_PROJECTS, messages: [], files: [], sessions: {} };
+    const db = { users: [], projects: DEFAULT_PROJECTS, messages: [], files: [], sessions: {}, content: {} };
     saveDb(db);
     return db;
   }
@@ -481,6 +481,28 @@ app.post('/api/settings', (req, res) => {
     saveDb(db);
   }
   res.json({ ok: true });
+});
+
+app.get('/api/content', (req, res) => {
+  res.json({ content: db.content || {} });
+});
+
+app.put('/api/content', (req, res) => {
+  const user = requireAdmin(req, res);
+  if (!user) return;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Contenu invalide.' });
+  }
+  const content = typeof db.content === 'object' && db.content && !Array.isArray(db.content) ? db.content : {};
+  for (const section of Object.keys(body)) {
+    if (body[section] && typeof body[section] === 'object' && !Array.isArray(body[section])) {
+      content[section] = body[section];
+    }
+  }
+  db.content = content;
+  saveDb(db);
+  res.json({ content });
 });
 
 app.listen(PORT, () => {
