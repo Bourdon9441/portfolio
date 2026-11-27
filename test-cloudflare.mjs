@@ -6,6 +6,7 @@ const TMP = '/tmp/cftest';
 fs.rmSync(TMP, { recursive: true, force: true });
 fs.mkdirSync(TMP, { recursive: true });
 execSync(`cp -r /workspace/portfolio/functions ${TMP}/functions`);
+execSync(`cp /workspace/portfolio/worker.js ${TMP}/worker.js`);
 fs.writeFileSync(path.join(TMP, 'package.json'), JSON.stringify({ type: 'module' }));
 
 const { login, logout, session, projectsList, projectsCreate, projectUpdate, projectDelete, settingsGet, settingsPost, chat } = await importTests();
@@ -141,6 +142,41 @@ check('Suppression projet (reconnecté admin)', r12c.status === 200);
 const r13 = await projectsList({ request: req('GET', '/api/projects'), env });
 const data13 = await r13.json();
 check('Retour à 6 projets', data13.projects.length === 6);
+
+
+const workerMod = await import(path.join(TMP, 'worker.js'));
+const worker = workerMod.default;
+
+console.log('\n--- Routeur Worker (wrangler deploy) ---');
+const wEnv = makeEnv();
+wEnv.ASSETS = { async fetch(request) { return new Response('STATIC:' + new URL(request.url).pathname); } };
+
+let w1 = await worker.fetch(new Request('https://paul.example/'), wEnv);
+check('Routeur → / servi par les fichiers statiques', w1.status === 200 && (await w1.text()) === 'STATIC:/');
+w1 = await worker.fetch(new Request('https://paul.example/admin'), wEnv);
+check('Routeur → /admin servi par les fichiers statiques', w1.status === 200 && (await w1.text()) === 'STATIC:/admin');
+
+const envSansKv = { AI: wEnv.AI, ASSETS: wEnv.ASSETS };
+const w2 = await worker.fetch(new Request('https://paul.example/api/projects'), envSansKv);
+const w2d = await w2.json();
+check('Routeur sans KV → erreur claire 503', w2.status === 503 && w2d.notConfigured === true);
+
+const w3 = await worker.fetch(new Request('https://paul.example/api/projects'), wEnv);
+check('Routeur → GET /api/projects', w3.status === 200 && (await w3.json()).projects.length === 6);
+
+const w3b = await worker.fetch(new Request('https://paul.example/api/inconnu', { method: 'POST' }), wEnv);
+check('Routeur → route inconnue 404', w3b.status === 404);
+
+const w4 = await login({ request: req('POST', '/api/login', { password: 'bourdon-2026' }), env: wEnv });
+const wCookie = getCookie(w4);
+const w5 = await worker.fetch(new Request('https://paul.example/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: wCookie }, body: JSON.stringify({ name: 'VIA WORKER' }) }), wEnv);
+check('Routeur → création projet connecté', w5.status === 201);
+const viaWorkerId = (await w5.json()).project.id;
+const w6 = await worker.fetch(new Request('https://paul.example/api/projects/' + viaWorkerId, { method: 'DELETE', headers: { 'Content-Type': 'application/json', Cookie: wCookie } }), wEnv);
+check('Routeur → suppression projet connecté', w6.status === 200);
+
+const w7 = await chat({ request: req('POST', '/api/chat', { messages: [{ role: 'user', content: 'bonjour' }] }), env: wEnv });
+check('Routeur → chat Workers AI', w7.status === 200 && (await w7.json()).reply.includes('Réponse simulée'));
 
 console.log(failures === 0 ? '\nTOUS LES TESTS CLOUDFLARE PASSENT' : '\n' + failures + ' ÉCHEC(S)');
 process.exit(failures === 0 ? 0 : 1);

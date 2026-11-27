@@ -9,23 +9,19 @@ Site portfolio personnel avec :
   - **API Mistral** (version Raspberry Pi) — avec une clé de console.mistral.ai.
 - **Deux hébergements possibles** : Cloudflare Pages (gratuit, sans serveur) ou Raspberry Pi 4 avec Docker.
 
-## Option A — Héberger sur Cloudflare Pages (recommandé, gratuit)
+## Option A — Héberger sur Cloudflare Workers (recommandé, gratuit)
 
 1. Créez un compte gratuit sur https://dash.cloudflare.com/ (si ce n'est pas déjà fait).
-2. Dans le tableau de bord : **Workers & Pages → Create → Pages → Connect to Git**, puis sélectionnez le dépôt GitHub du portfolio.
-3. Réglages de build :
-   - **Framework preset** : None
-   - **Build command** : *(laisser vide)*
-   - **Build output directory** : `public`
-4. Une fois le projet créé, ajoutez les liaisons dans **Settings → Bindings** :
-   - **KV namespace** : créez un namespace (par exemple `portfolio`) sous *Workers & Pages → KV*, puis liez-le avec le nom de variable **`DB`**.
-   - **Workers AI** : activez la liaison avec le nom de variable **`AI`** (bouton *Add binding → Workers AI*).
-   - Facultatif : variable d'environnement **`ADMIN_PASSWORD`** pour choisir le mot de passe initial (sinon : `bourdon-2026`).
-5. Redéployez (*Deployments → Retry deployment*) pour appliquer les liaisons.
+2. Dans le tableau de bord : **Workers & Pages → Create → Workers → Connect to Git**, puis sélectionnez le dépôt GitHub du portfolio (commande de déploiement : `npx wrangler deploy`).
+3. Créez le stockage : **Workers & Pages → KV → Create namespace**, nommez-le par exemple `portfolio`, puis **copiez son ID**.
+4. Dans `wrangler.toml` (modifiable directement sur GitHub), décommentez le bloc `[[kv_namespaces]]` et collez l'ID à la place de `COLLER_ICI_L_ID_DU_NAMESPACE`, puis validez : le déploiement se relance automatiquement.
+5. C'est tout — la liaison **Workers AI** (`AI`) et les fichiers statiques (`public/`) sont déjà déclarés dans `wrangler.toml`.
 
-Le site est en ligne sur `https://votre-projet.pages.dev`, l'admin sur `https://votre-projet.pages.dev/admin`. Un domaine personnalisé peut être ajouté dans *Custom domains*.
+Le site est en ligne sur `https://portfolio-paul-le-bourdon.<votre-sous-domaine>.workers.dev`, l'admin sur `/admin`. Un domaine personnalisé peut être ajouté dans *Settings → Domains & Routes*.
 
 Sur Cloudflare, l'assistant IA utilise **Workers AI** (modèle Llama 3.1) : rien à payer, rien à configurer. Vous pouvez aussi coller une clé Mistral dans l'admin pour l'utiliser à la place.
+
+Facultatif : variable d'environnement **`ADMIN_PASSWORD`** (Settings → Variables and Secrets) pour choisir le mot de passe initial (sinon : `bourdon-2026`).
 
 ## Option B — Héberger sur le Raspberry Pi 4
 
@@ -65,10 +61,11 @@ Le mot de passe initial est **`bourdon-2026`** (ou la valeur de `ADMIN_PASSWORD`
 ```
 portfolio/
 ├── server.js              # Version Node/Express (Raspberry Pi, Docker)
-├── functions/             # Version Cloudflare Pages (API serverless)
-│   ├── api/               #   login, projets, réglages, chat IA
+├── worker.js              # Routeur Cloudflare Workers : API + fichiers statiques
+├── functions/             # API Cloudflare (login, projets, réglages, chat IA)
+│   ├── api/
 │   └── lib/               #   stockage KV, sessions, prompt IA
-├── wrangler.toml          # Configuration Cloudflare Pages
+├── wrangler.toml          # Configuration Cloudflare Workers (assets, KV, AI)
 ├── Dockerfile             # Image Docker (Raspberry Pi)
 ├── docker-compose.yml
 ├── test.js                # Tests version Node (npm test)
