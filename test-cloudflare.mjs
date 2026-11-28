@@ -1,5 +1,7 @@
 import worker from './worker.js';
 
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+
 const BASE = 'https://portfolio.example.com';
 let passed = 0;
 let failed = 0;
@@ -53,7 +55,26 @@ function cookieFrom(result) {
   return null;
 }
 
+function checkNoBufferUsage() {
+  const offenders = [];
+  function walk(dir) {
+    for (const name of readdirSync(dir)) {
+      const full = dir + '/' + name;
+      if (statSync(full).isDirectory()) walk(full);
+      else if (name.endsWith('.js')) {
+        if (/\bBuffer\./.test(readFileSync(full, 'utf8'))) offenders.push(full);
+      }
+    }
+  }
+  walk('./functions');
+  if (/\bBuffer\./.test(readFileSync('./worker.js', 'utf8'))) offenders.push('./worker.js');
+  return offenders;
+}
+
 async function main() {
+  const bufferOffenders = checkNoBufferUsage();
+  check('aucune utilisation de Buffer (absent du runtime Workers)', bufferOffenders.length === 0, bufferOffenders);
+
   console.log('# Public (Cloudflare Workers)');
   let env = makeEnv();
   let r = await call(env, '/api/session');

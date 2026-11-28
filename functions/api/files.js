@@ -1,4 +1,4 @@
-import { json, getCurrentUser, getFiles, saveFiles, MAX_FILE_SIZE } from '../lib/store.js';
+import { json, getCurrentUser, getFiles, saveFiles, MAX_FILE_SIZE, toBase64 } from '../lib/store.js';
 
 export async function onRequestGet({ request, env }) {
   const user = await getCurrentUser(request, env);
@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env }) {
     note,
     at: new Date().toISOString()
   };
-  await env.DB.put('file:' + id, Buffer.from(buffer).toString('base64'));
+  await env.DB.put('file:' + id, toBase64(buffer));
   const files = await getFiles(env);
   files.push(meta);
   await saveFiles(env, files);

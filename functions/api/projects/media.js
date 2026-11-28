@@ -1,4 +1,4 @@
-import { json, getCurrentUser, getProjects, saveProjects, MAX_FILE_SIZE } from '../../lib/store.js';
+import { json, getCurrentUser, getProjects, saveProjects, MAX_FILE_SIZE, toBase64 } from '../../lib/store.js';
 
 export const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
@@ -56,7 +56,7 @@ export async function onRequestImagePut({ request, env, params }) {
   const projects = await getProjects(env);
   const project = findProject(projects, params.id);
   if (!project) return json({ error: 'Projet introuvable.' }, 404);
-  await env.DB.put(imageKey(params.id), Buffer.from(buffer).toString('base64'));
+  await env.DB.put(imageKey(params.id), toBase64(buffer));
   project.image = {
     name: String(file.name || 'image').slice(0, 120),
     size: buffer.byteLength,
@@ -121,7 +121,7 @@ export async function onRequestFilesPost({ request, env, params }) {
       type: String(file.type || 'application/octet-stream').slice(0, 100),
       at: new Date().toISOString()
     };
-    await env.DB.put(projectFileKey(params.id, id), Buffer.from(buffer).toString('base64'));
+    await env.DB.put(projectFileKey(params.id, id), toBase64(buffer));
     project.files.push(meta);
     added.push(meta);
   }
