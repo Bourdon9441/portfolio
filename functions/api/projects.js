@@ -1,8 +1,16 @@
 import { json, getCurrentUser, getProjects, saveProjects, normalizeTags } from '../lib/store.js';
 
-export async function onRequestGet({ env }) {
+function sanitizeProject(project) {
+  const { files, ...rest } = project;
+  return { ...rest, fileCount: (files || []).length };
+}
+
+export async function onRequestGet({ request, env }) {
+  const user = await getCurrentUser(request, env);
   const projects = await getProjects(env);
-  return json({ projects: [...projects].sort((a, b) => (a.order || 0) - (b.order || 0)) });
+  const sorted = [...projects].sort((a, b) => (a.order || 0) - (b.order || 0));
+  if (user && user.role === 'admin') return json({ projects: sorted });
+  return json({ projects: sorted.map(sanitizeProject) });
 }
 
 export async function onRequestPost({ request, env }) {

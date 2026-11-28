@@ -180,6 +180,44 @@ async function main() {
       body: JSON.stringify({ status: 'EN SERVICE', summary: 'maj' })
     });
     check('admin modifie un projet', r.status === 200 && r.data.project.status === 'EN SERVICE', r.data);
+
+    console.log('# Medias projet (image + dossier)');
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+    r = await call('/api/projects/' + pid + '/image', {
+      method: 'PUT', headers: { Cookie: userCookie },
+      body: (() => { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'test.png'); return fd; })()
+    });
+    check('image en visiteur => 401', r.status === 401);
+    r = await call('/api/projects/' + pid + '/image');
+    check('image absente au depart => 404', r.status === 404);
+    r = await call('/api/projects/' + pid + '/image', {
+      method: 'PUT', headers: { Cookie: adminCookie },
+      body: (() => { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'test.png'); return fd; })()
+    });
+    check('admin ajoute une image', r.status === 200 && r.data.project.image && r.data.project.image.name === 'test.png', r.data);
+    r = await call('/api/projects');
+    const pubProj = (r.data.projects || []).find((p) => p.id === pid);
+    check('liste publique : image visible, dossier masque', pubProj && pubProj.image && pubProj.files === undefined, pubProj);
+    r = await call('/api/projects/' + pid + '/image');
+    check('image servie publiquement', r.status === 200 && (r.res.headers.get('content-type') || '').startsWith('image/'), r.status);
+    check('image intacte', r.res.headers.get('content-length') === String(png.length) && r.data.length === png.length, r.res.headers.get('content-length'));
+    const fdFiles = new FormData();
+    fdFiles.append('file', new Blob([new TextEncoder().encode('contenu A')], { type: 'text/plain' }), 'note.txt');
+    fdFiles.append('file', new Blob([new TextEncoder().encode('contenu B')], { type: 'text/plain' }), 'donnees.txt');
+    r = await call('/api/projects/' + pid + '/files', { method: 'POST', headers: { Cookie: adminCookie }, body: fdFiles });
+    check('admin ajoute un dossier de 2 fichiers', r.status === 201 && r.data.files.length === 2, r.data);
+    const fileIdA = r.data.files[0].id;
+    r = await call('/api/projects/' + pid + '/files', { headers: { Cookie: adminCookie } });
+    check('admin liste le dossier', r.status === 200 && r.data.files.length === 2, r.data);
+    r = await call('/api/projects/' + pid + '/files');
+    check('dossier inaccessible en visiteur', r.status === 401, r.status);
+    r = await call('/api/projects/' + pid + '/files/' + fileIdA, { headers: { Cookie: adminCookie } });
+    check('telechargement fichier projet', r.status === 200 && String(r.data) === 'contenu A', r.data);
+    r = await call('/api/projects/' + pid + '/files/' + fileIdA, { method: 'DELETE', headers: { Cookie: adminCookie } });
+    check('suppression fichier projet', r.status === 200);
+    r = await call('/api/projects');
+    const pubProj2 = (r.data.projects || []).find((p) => p.id === pid);
+    check('liste publique : compteur dossier a jour', pubProj2 && pubProj2.fileCount === 1, pubProj2);
     r = await call('/api/projects/' + pid, { method: 'DELETE', headers: { Cookie: adminCookie } });
     check('admin supprime un projet', r.status === 200 && r.data.ok === true);
 

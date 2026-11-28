@@ -889,3 +889,64 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 1rem
   .list-row .actions { width: 100%; }
   .msg { max-width: 92%; }
 }
+
+/* ---------- Médias des projets (image + dossier) ---------- */
+
+.project-media { margin: 0.8rem 0; }
+
+.project-media img {
+  max-width: 320px;
+  border: 1px solid var(--line-strong);
+}
+
+.project-thumb { width: 220px; }
+
+.project-media .btn-delete {
+  margin-top: 0.5rem;
+  font-size: 0.6rem;
+  padding: 0.4em 0.8em;
+}
+
+.proj-files { margin-top: 0.8rem; }
+
+.proj-files-title {
+  font-family: var(--font-head);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+
+.proj-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  border: 1px solid var(--line);
+  padding: 0.45rem 0.7rem;
+  margin-bottom: 0.35rem;
+}
+
+.proj-file-row a {
+  color: var(--ink);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proj-file-row a:hover { color: var(--accent); }
+
+.proj-file-row .btn-delete { font-size: 0.6rem; padding: 0.35em 0.7em; }
+
+.project-files-note {
+  font-family: var(--font-head);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-top: 0.6rem;
+}

@@ -29,6 +29,13 @@ export async function onRequestDelete({ request, env, params }) {
   const before = projects.length;
   const next = projects.filter((p) => p.id !== params.id);
   if (next.length === before) return json({ error: 'Projet introuvable.' }, 404);
+  const project = projects.find((p) => p.id === params.id);
+  if (project) {
+    await env.DB.delete('pimg:' + params.id);
+    for (const file of project.files || []) {
+      await env.DB.delete('pfile:' + params.id + ':' + file.id);
+    }
+  }
   await saveProjects(env, next);
   return json({ ok: true });
 }

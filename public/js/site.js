@@ -217,12 +217,25 @@ async function loadProjects() {
     row.append(el('p', 'project-index', String(index + 1).padStart(2, '0')));
     const body = el('div', 'project-body');
     body.append(el('h3', null, project.name));
+    if (project.image) {
+      const media = el('div', 'project-media');
+      const img = document.createElement('img');
+      img.src = '/api/projects/' + encodeURIComponent(project.id) + '/image';
+      img.alt = project.name;
+      img.loading = 'lazy';
+      media.append(img);
+      body.append(media);
+    }
     if (project.summary) body.append(el('p', 'project-summary', project.summary));
     if (project.description) body.append(el('p', 'project-desc', project.description));
     if (project.tags && project.tags.length) {
       const tags = el('div', 'project-tags');
       project.tags.forEach((tag) => tags.append(el('span', 'tag', tag)));
       body.append(tags);
+    }
+    const fileCount = project.fileCount !== undefined ? project.fileCount : (project.files || []).length;
+    if (fileCount) {
+      body.append(el('p', 'project-files-note', 'Dossier : ' + fileCount + ' fichier' + (fileCount > 1 ? 's' : '')));
     }
     row.append(body);
     const side = el('div', 'project-side');

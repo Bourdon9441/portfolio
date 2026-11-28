@@ -4,6 +4,7 @@ import * as loginApi from './functions/api/login.js';
 import * as logoutApi from './functions/api/logout.js';
 import * as projectsApi from './functions/api/projects.js';
 import * as projectApi from './functions/api/projects/[id].js';
+import * as projectMediaApi from './functions/api/projects/media.js';
 import * as usersApi from './functions/api/users.js';
 import * as userApi from './functions/api/users/[id].js';
 import * as messagesApi from './functions/api/messages.js';
@@ -40,9 +41,28 @@ export default {
         if (method === 'POST') return projectsApi.onRequestPost({ request, env });
       }
       if (path.startsWith('/api/projects/')) {
-        const id = decodeURIComponent(path.slice('/api/projects/'.length));
-        if (method === 'PUT') return projectApi.onRequestPut({ request, env, params: { id } });
-        if (method === 'DELETE') return projectApi.onRequestDelete({ request, env, params: { id } });
+        const rest = path.slice('/api/projects/'.length);
+        const filesMatch = rest.match(/^([^/]+)\/files\/([^/]+)$/);
+        const filesMatch2 = rest.match(/^([^/]+)\/files$/);
+        const imageMatch = rest.match(/^([^/]+)\/image$/);
+        if (filesMatch) {
+          const params = { id: decodeURIComponent(filesMatch[1]), fileId: decodeURIComponent(filesMatch[2]) };
+          if (method === 'GET') return projectMediaApi.onRequestFileGet({ request, env, params });
+          if (method === 'DELETE') return projectMediaApi.onRequestFileDelete({ request, env, params });
+        } else if (filesMatch2) {
+          const params = { id: decodeURIComponent(filesMatch2[1]) };
+          if (method === 'GET') return projectMediaApi.onRequestFilesGet({ request, env, params });
+          if (method === 'POST') return projectMediaApi.onRequestFilesPost({ request, env, params });
+        } else if (imageMatch) {
+          const params = { id: decodeURIComponent(imageMatch[1]) };
+          if (method === 'GET') return projectMediaApi.onRequestImageGet({ env, params });
+          if (method === 'PUT') return projectMediaApi.onRequestImagePut({ request, env, params });
+          if (method === 'DELETE') return projectMediaApi.onRequestImageDelete({ request, env, params });
+        } else {
+          const id = decodeURIComponent(rest);
+          if (method === 'PUT') return projectApi.onRequestPut({ request, env, params: { id } });
+          if (method === 'DELETE') return projectApi.onRequestDelete({ request, env, params: { id } });
+        }
       }
       if (path === '/api/users' && method === 'GET') return usersApi.onRequestGet({ request, env });
       if (path.startsWith('/api/users/') && method === 'DELETE') {

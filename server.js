@@ -245,9 +245,16 @@ function requireAdmin(req, res) {
   return user;
 }
 
+function sanitizeProject(project) {
+  const { files, ...rest } = project;
+  return { ...rest, fileCount: (files || []).length };
+}
+
 app.get('/api/projects', (req, res) => {
+  const user = getSessionUser(req);
   const projects = [...db.projects].sort((a, b) => (a.order || 0) - (b.order || 0));
-  res.json({ projects });
+  if (user && user.role === 'admin') return res.json({ projects });
+  res.json({ projects: projects.map(sanitizeProject) });
 });
 
 app.post('/api/projects', (req, res) => {
@@ -288,9 +295,140 @@ app.put('/api/projects/:id', (req, res) => {
 
 app.delete('/api/projects/:id', (req, res) => {
   if (!requireAdmin(req, res)) return;
-  const before = db.projects.length;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
   db.projects = db.projects.filter((p) => p.id !== req.params.id);
-  if (db.projects.length === before) return res.status(404).json({ error: 'Projet introuvable.' });
+  try { fs.unlinkSync(path.join(UPLOADS_DIR, 'pimg-' + project.id)); } catch (e) { /* rien */ }
+  for (const file of project.files || []) {
+    try { fs.unlinkSync(path.join(UPLOADS_DIR, 'pfile-' + project.id + '-' + file.id)); } catch (e) { /* rien */ }
+  }
+  saveDb(db);
+  res.json({ ok: true });
+});
+
+app.get('/api/projects/:id/image', (req, res) => {
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project || !project.image) return res.status(404).json({ error: 'Image introuvable.' });
+  const file = path.join(UPLOADS_DIR, 'pimg-' + project.id);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'Image introuvable.' });
+  res.setHeader('Content-Type', project.image.type || 'image/png');
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(file);
+});
+
+app.put('/api/projects/:id/image', (req, res) => {
+  const user = requireAdmin(req, res);
+  if (!user) return;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
+  const webRequest = new Request('http://local' + req.originalUrl, {
+    method: 'PUT',
+    headers: {
+      cookie: req.headers.cookie || '',
+      'content-type': req.headers['content-type'] || ''
+    },
+    body: req,
+    duplex: 'half'
+  });
+  webRequest.formData().then(async (form) => {
+    const file = form.get('file');
+    if (!file || typeof file === 'string') return res.status(400).json({ error: 'Aucune image re\u00e7ue.' });
+    if (file.type && !String(file.type).startsWith('image/')) {
+      return res.status(400).json({ error: 'Le fichier doit \u00eatre une image (jpg, png, webp\u2026).' });
+    }
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (buffer.byteLength > 5 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Image trop lourde (5 Mo maximum).' });
+    }
+    fs.writeFileSync(path.join(UPLOADS_DIR, 'pimg-' + project.id), buffer);
+    project.image = {
+      name: String(file.name || 'image').slice(0, 120),
+      size: buffer.byteLength,
+      type: String(file.type || 'image/png').slice(0, 100)
+    };
+    saveDb(db);
+    res.json({ project });
+  }, () => res.status(400).json({ error: 'Envoi invalide.' }));
+});
+
+app.delete('/api/projects/:id/image', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
+  try { fs.unlinkSync(path.join(UPLOADS_DIR, 'pimg-' + project.id)); } catch (e) { /* rien */ }
+  project.image = null;
+  saveDb(db);
+  res.json({ ok: true });
+});
+
+app.get('/api/projects/:id/files', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
+  res.json({ files: project.files || [] });
+});
+
+app.post('/api/projects/:id/files', (req, res) => {
+  const user = requireAdmin(req, res);
+  if (!user) return;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
+  const webRequest = new Request('http://local' + req.originalUrl, {
+    method: 'POST',
+    headers: {
+      cookie: req.headers.cookie || '',
+      'content-type': req.headers['content-type'] || ''
+    },
+    body: req,
+    duplex: 'half'
+  });
+  webRequest.formData().then(async (form) => {
+    const incoming = form.getAll('file').filter((f) => f && typeof f !== 'string');
+    if (!incoming.length) return res.status(400).json({ error: 'Aucun fichier re\u00e7u.' });
+    if (!Array.isArray(project.files)) project.files = [];
+    const added = [];
+    for (const file of incoming) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      if (buffer.byteLength > MAX_FILE_SIZE) {
+        return res.status(413).json({ error: 'Fichier trop lourd (15 Mo maximum) : ' + file.name });
+      }
+      const id = crypto.randomUUID();
+      const meta = {
+        id,
+        name: String(file.name || 'fichier').slice(0, 120),
+        size: buffer.byteLength,
+        type: String(file.type || 'application/octet-stream').slice(0, 100),
+        at: new Date().toISOString()
+      };
+      fs.writeFileSync(path.join(UPLOADS_DIR, 'pfile-' + project.id + '-' + id), buffer);
+      project.files.push(meta);
+      added.push(meta);
+    }
+    saveDb(db);
+    res.status(201).json({ files: added });
+  }, () => res.status(400).json({ error: 'Envoi invalide.' }));
+});
+
+app.get('/api/projects/:id/files/:fileId', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  const meta = project && (project.files || []).find((f) => f.id === req.params.fileId);
+  if (!meta) return res.status(404).json({ error: 'Fichier introuvable.' });
+  const file = path.join(UPLOADS_DIR, 'pfile-' + project.id + '-' + meta.id);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'Fichier introuvable.' });
+  res.setHeader('Content-Type', meta.type || 'application/octet-stream');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + meta.name.replace(/"/g, '') + '"');
+  res.sendFile(file);
+});
+
+app.delete('/api/projects/:id/files/:fileId', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const project = db.projects.find((p) => p.id === req.params.id);
+  if (!project) return res.status(404).json({ error: 'Projet introuvable.' });
+  const before = (project.files || []).length;
+  project.files = (project.files || []).filter((f) => f.id !== req.params.fileId);
+  if (project.files.length === before) return res.status(404).json({ error: 'Fichier introuvable.' });
+  try { fs.unlinkSync(path.join(UPLOADS_DIR, 'pfile-' + project.id + '-' + req.params.fileId)); } catch (e) { /* rien */ }
   saveDb(db);
   res.json({ ok: true });
 });

@@ -76,6 +76,8 @@
 
   function startEdit(project) {
     projectId.value = project.id;
+    imageInput.value = '';
+    filesInput.value = '';
     projectName.value = project.name;
     projectStatus.value = project.status || 'CONCEPT';
     projectOrder.value = project.order || '';
@@ -92,6 +94,8 @@
   function resetForm() {
     projectId.value = '';
     document.getElementById('project-form').reset();
+    imageInput.value = '';
+    filesInput.value = '';
     projectSubmit.textContent = 'Ajouter le projet';
     projectFormTitle.textContent = 'Ajouter un projet';
     projectCancel.hidden = true;
@@ -99,6 +103,9 @@
   }
 
   projectCancel.addEventListener('click', resetForm);
+
+  const imageInput = document.getElementById('project-image');
+  const filesInput = document.getElementById('project-files-input');
 
   document.getElementById('project-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -112,18 +119,30 @@
       description: projectDescription.value
     };
     try {
-      if (projectId.value) {
-        await api('/api/projects/' + projectId.value, {
+      let savedId = projectId.value;
+      if (savedId) {
+        await api('/api/projects/' + savedId, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
       } else {
-        await api('/api/projects', {
+        const created = await api('/api/projects', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        savedId = created.project.id;
+      }
+      if (imageInput.files && imageInput.files[0]) {
+        const fd = new FormData();
+        fd.append('file', imageInput.files[0]);
+        await api('/api/projects/' + savedId + '/image', { method: 'PUT', body: fd });
+      }
+      if (filesInput.files && filesInput.files.length) {
+        const fd = new FormData();
+        Array.from(filesInput.files).forEach((f) => fd.append('file', f));
+        await api('/api/projects/' + savedId + '/files', { method: 'POST', body: fd });
       }
       resetForm();
       await loadProjects();
@@ -148,6 +167,53 @@
       head.append(el('span', statusClass(project.status), project.status));
       info.append(head);
       info.append(el('p', null, [project.summary, (project.tags || []).join(' \u00b7 ')].filter(Boolean).join(' \u2014 ')));
+      if (project.image) {
+        const media = el('div', 'project-media');
+        const img = document.createElement('img');
+        img.src = '/api/projects/' + encodeURIComponent(project.id) + '/image';
+        img.alt = '';
+        img.className = 'project-thumb';
+        media.append(img);
+        const removeImg = el('button', 'btn-delete', 'Enlever l\'image');
+        removeImg.type = 'button';
+        removeImg.addEventListener('click', async () => {
+          if (!window.confirm('Enlever l\'image de ce projet ?')) return;
+          try {
+            await api('/api/projects/' + project.id + '/image', { method: 'DELETE' });
+            await loadProjects();
+          } catch (err) {
+            window.alert(err.message);
+          }
+        });
+        media.append(removeImg);
+        info.append(media);
+      }
+      const files = project.files || [];
+      if (files.length) {
+        const box = el('div', 'proj-files');
+        box.append(el('p', 'proj-files-title', 'Dossier (' + files.length + ' fichier' + (files.length > 1 ? 's' : '') + ')'));
+        files.forEach((file) => {
+          const line = el('div', 'proj-file-row');
+          const link = el('a', null, file.name);
+          link.href = '/api/projects/' + encodeURIComponent(project.id) + '/files/' + encodeURIComponent(file.id);
+          link.setAttribute('download', file.name);
+          line.append(link);
+          const del = el('button', 'btn-delete', 'Supprimer');
+          del.type = 'button';
+          del.addEventListener('click', async () => {
+            if (!window.confirm('Supprimer ce fichier du dossier ?')) return;
+            try {
+              await api('/api/projects/' + project.id + '/files/' + file.id, { method: 'DELETE' });
+              await loadProjects();
+            } catch (err) {
+              window.alert(err.message);
+            }
+          });
+          line.append(del);
+          box.append(line);
+        });
+        info.append(box);
+      }
       row.append(info);
       const actions = el('div', 'actions');
       const editBtn = el('button', null, 'Modifier');

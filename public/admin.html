@@ -266,6 +266,15 @@
             <label for="project-description">Description</label>
             <textarea id="project-description" rows="4" maxlength="1200"></textarea>
           </div>
+          <div class="field field-wide">
+            <label for="project-image">Image du projet (jpg / png / webp — 5 Mo max)</label>
+            <input id="project-image" type="file" accept="image/*" />
+          </div>
+          <div class="field field-wide">
+            <label for="project-files-input">Dossier du projet (plusieurs fichiers possibles — 15 Mo max chacun)</label>
+            <input id="project-files-input" type="file" multiple />
+          </div>
+          <p class="card-hint field-wide">Image et dossier : laissez vide pour ne rien changer. Une fois le projet enregistré, vous pouvez aussi gérer image et fichiers directement dans la liste en bas.</p>
           <div class="form-actions">
             <button type="submit" class="btn" id="project-submit">Ajouter le projet</button>
             <button type="button" class="btn-secondary" id="project-cancel" hidden>Annuler</button>
