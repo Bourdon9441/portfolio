@@ -15,7 +15,8 @@ export async function onRequestGet({ request, env, params }) {
     headers: {
       'Content-Type': meta.type || 'application/octet-stream',
       'Content-Disposition': `attachment; filename="${meta.name.replace(/"/g, '')}"`,
-      'Content-Length': String(bytes.byteLength)
+      'Content-Length': String(bytes.byteLength),
+      'X-Content-Type-Options': 'nosniff'
     }
   });
 }

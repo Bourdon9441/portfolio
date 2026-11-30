@@ -481,6 +481,20 @@
     }
   });
 
+  document.getElementById('logout-all').addEventListener('click', async () => {
+    if (!window.confirm('Déconnecter toutes vos sessions (tous appareils) ?')) return;
+    try {
+      await api('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ logoutAll: true })
+      });
+      window.location.href = '/login';
+    } catch (err) {
+      window.alert(err.message);
+    }
+  });
+
   document.getElementById('settings-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     document.getElementById('settings-info').hidden = true;

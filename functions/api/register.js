@@ -12,8 +12,8 @@ export async function onRequestPost({ request, env }) {
   if (!validUsername(username)) {
     return json({ error: "Le nom d'utilisateur doit contenir entre 3 et 20 caractères (lettres, chiffres, _ . -)." }, 400);
   }
-  if (password.length < 6) {
-    return json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' }, 400);
+  if (password.length < 8) {
+    return json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' }, 400);
   }
   if (await findUser(env, username)) {
     return json({ error: "Ce nom d'utilisateur est déjà pris." }, 409);

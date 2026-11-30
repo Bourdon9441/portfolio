@@ -6,6 +6,8 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - ADMIN_PASSWORD=bourdon-2026
+      # OBLIGATOIRE au premier demarrage : definissez ADMIN_PASSWORD dans un fichier .env
+      # a cote de docker-compose.yml (ou exportez-la avant `docker compose up`).
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Definissez ADMIN_PASSWORD dans un fichier .env}
     volumes:
       - ./data:/app/data

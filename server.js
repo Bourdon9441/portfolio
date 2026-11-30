@@ -8,7 +8,6 @@ const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SESSION_TTL = 1000 * 60 * 60 * 24;
-const INITIAL_ADMIN = { username: 'paul', password: 'bourdon-2026' };
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -108,8 +107,17 @@ function createUser(username, password, role = 'user') {
 
 if (!db.users || db.users.length === 0) {
   db.users = [];
-  createUser(INITIAL_ADMIN.username, process.env.ADMIN_PASSWORD || INITIAL_ADMIN.password, 'admin');
-  saveDb(db);
+  const initialPassword = process.env.ADMIN_INITIAL_PASSWORD || process.env.ADMIN_PASSWORD;
+  if (initialPassword) {
+    createUser('paul', initialPassword, 'admin');
+    saveDb(db);
+  } else {
+    console.error(
+      '[SECURITE] Aucun utilisateur en base et variable ADMIN_INITIAL_PASSWORD absente. ' +
+      'Aucun compte admin cree. Definissez ADMIN_INITIAL_PASSWORD (ou ADMIN_PASSWORD) au premier demarrage.'
+    );
+    saveDb(db);
+  }
 }
 
 function validUsername(username) {
@@ -153,6 +161,14 @@ function destroySession(req) {
   }
 }
 
+function destroySessionsFor(userId, keepToken) {
+  for (const [token, session] of Object.entries(db.sessions)) {
+    if (keepToken && token === keepToken) continue;
+    if (session.userId === userId) delete db.sessions[token];
+  }
+  saveDb(db);
+}
+
 function normalizeTags(tags) {
   if (Array.isArray(tags)) return tags.map((t) => String(t).trim()).filter(Boolean);
   return String(tags || '')
@@ -173,14 +189,16 @@ app.get('/login', page('login.html'));
 app.get('/compte', page('compte.html'));
 
 const loginAttempts = {};
+const LOGIN_BLOCK_MS = 1000 * 60 * 15; // 15 minutes
+const loginAttemptsByUsername = {};
 
 app.post('/api/register', (req, res) => {
   const { username, password } = req.body || {};
   if (!validUsername(username)) {
     return res.status(400).json({ error: "Le nom d'utilisateur doit contenir entre 3 et 20 caractères (lettres, chiffres, _ . -)." });
   }
-  if (!password || String(password).length < 6) {
-    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+  if (!password || String(password).length < 8) {
+    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
   }
   if (findUser(username)) {
     return res.status(409).json({ error: "Ce nom d'utilisateur est déjà pris." });
@@ -192,26 +210,34 @@ app.post('/api/register', (req, res) => {
 app.post('/api/login', (req, res) => {
   const ip = req.ip;
   const now = Date.now();
-  const rec = loginAttempts[ip] || { count: 0, until: 0 };
-  if (rec.until > now) {
-    return res.status(429).json({ error: 'Trop de tentatives. Réessayez dans quelques minutes.' });
-  }
   const { username, password } = req.body || {};
+  const rec = loginAttempts[ip] || { count: 0, until: 0 };
+  const recUser = loginAttemptsByUsername[String(username || '').toLowerCase()] || { count: 0, until: 0 };
+  if (rec.until > now || recUser.until > now) {
+    return res.status(429).json({ error: 'Trop de tentatives. Réessayez dans 15 minutes.' });
+  }
   const user = findUser(username);
   if (!user || !verifyPassword(user, String(password || ''))) {
     rec.count += 1;
     if (rec.count >= 5) {
       rec.count = 0;
-      rec.until = now + 1000 * 60 * 5;
+      rec.until = now + LOGIN_BLOCK_MS;
     }
     loginAttempts[ip] = rec;
+    recUser.count += 1;
+    if (recUser.count >= 5) {
+      recUser.count = 0;
+      recUser.until = now + LOGIN_BLOCK_MS;
+    }
+    loginAttemptsByUsername[String(username || '').toLowerCase()] = recUser;
     return res.status(401).json({ error: "Nom d'utilisateur ou mot de passe incorrect." });
   }
   delete loginAttempts[ip];
+  delete loginAttemptsByUsername[String(username || '').toLowerCase()];
   const token = createSession(user);
   res.setHeader(
     'Set-Cookie',
-    `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}`
+    `session=${token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}`
   );
   res.json({ ok: true, username: user.username, role: user.role });
 });
@@ -313,6 +339,7 @@ app.get('/api/projects/:id/image', (req, res) => {
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'Image introuvable.' });
   res.setHeader('Content-Type', project.image.type || 'image/png');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(file);
 });
 
@@ -418,6 +445,7 @@ app.get('/api/projects/:id/files/:fileId', (req, res) => {
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'Fichier introuvable.' });
   res.setHeader('Content-Type', meta.type || 'application/octet-stream');
   res.setHeader('Content-Disposition', 'attachment; filename="' + meta.name.replace(/"/g, '') + '"');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(file);
 });
 
@@ -539,6 +567,22 @@ app.post('/api/files', (req, res) => {
   );
 });
 
+const MAX_USER_FILES = 10;
+const MAX_USER_TOTAL = 30 * 1024 * 1024;
+const BLOCKED_EXTENSIONS = ['.html', '.htm', '.svg', '.exe'];
+
+function isAllowedType(type, name) {
+  const lower = String(name || '').toLowerCase();
+  if (BLOCKED_EXTENSIONS.some((ext) => lower.endsWith(ext))) return false;
+  const t = String(type || 'application/octet-stream');
+  if (t === 'image/svg+xml') return false;
+  if (t === 'application/pdf') return true;
+  if (t === 'application/zip' || t === 'application/x-zip-compressed') return true;
+  if (t.startsWith('image/')) return true;
+  if (t.startsWith('text/')) return true;
+  return false;
+}
+
 async function handleUpload(webRequest, user) {
   let form;
   try {
@@ -549,6 +593,17 @@ async function handleUpload(webRequest, user) {
   const file = form.get('file');
   if (!file || typeof file === 'string') return { error: 'Aucun fichier reçu.', status: 400 };
   if (file.size > MAX_FILE_SIZE) return { error: 'Fichier trop lourd (15 Mo maximum).', status: 413 };
+  if (!isAllowedType(file.type, file.name)) {
+    return { error: 'Type de fichier non autorisé (pdf, images, texte et zip uniquement).', status: 415 };
+  }
+  const mine = db.files.filter((f) => f.userId === user.userId);
+  if (mine.length >= MAX_USER_FILES) {
+    return { error: 'Quota atteint : 10 fichiers maximum par compte.', status: 403 };
+  }
+  const totalBytes = mine.reduce((sum, f) => sum + (f.size || 0), 0);
+  if (totalBytes + file.size > MAX_USER_TOTAL) {
+    return { error: 'Quota atteint : 30 Mo maximum par compte.', status: 413 };
+  }
   const buffer = Buffer.from(await file.arrayBuffer());
   const id = crypto.randomUUID();
   const meta = {
@@ -588,6 +643,7 @@ app.get('/api/files/:id', (req, res) => {
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'Fichier introuvable.' });
   res.setHeader('Content-Type', meta.type || 'application/octet-stream');
   res.setHeader('Content-Disposition', `attachment; filename="${meta.name.replace(/"/g, '')}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   fs.createReadStream(file).pipe(res);
 });
 
@@ -609,6 +665,11 @@ app.post('/api/settings', (req, res) => {
   const user = requireAdmin(req, res);
   if (!user) return;
   const target = db.users.find((u) => u.id === user.userId);
+  if (!target) return res.status(404).json({ error: 'Compte introuvable.' });
+  if (req.body && req.body.logoutAll) {
+    destroySessionsFor(user.userId, null);
+    return res.json({ ok: true, loggedOut: true });
+  }
   const newPassword = req.body && req.body.newPassword;
   if (newPassword) {
     if (String(newPassword).length < 8) {
@@ -617,6 +678,9 @@ app.post('/api/settings', (req, res) => {
     target.salt = crypto.randomBytes(16).toString('hex');
     target.hash = hashPassword(String(newPassword), target.salt);
     saveDb(db);
+    // Securite : invalide toutes les autres sessions de ce compte.
+    const match = (req.headers.cookie || '').match(/session=([a-f0-9]+)/);
+    destroySessionsFor(user.userId, match ? match[1] : null);
   }
   res.json({ ok: true });
 });

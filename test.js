@@ -39,7 +39,7 @@ function cookieFrom(result) {
 
 async function main() {
   const server = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), ADMIN_INITIAL_PASSWORD: 'mot-de-passe-admin-test' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   server.stdout.on('data', (d) => process.stdout.write('[srv] ' + d));
@@ -151,7 +151,7 @@ async function main() {
     r = await call('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'paul', password: 'bourdon-2026' })
+      body: JSON.stringify({ username: 'paul', password: 'mot-de-passe-admin-test' })
     });
     check('connexion admin ok', r.status === 200 && r.data.role === 'admin', r.data);
     const adminCookie = cookieFrom(r);
@@ -259,6 +259,72 @@ async function main() {
     r = await fetch(BASE + '/api/files/' + fileId, { method: 'DELETE', headers: { Cookie: adminCookie } });
     check('admin supprime le fichier', r.status === 200);
 
+    console.log('# Securite : uploads et inscription');
+    r = await call('/api/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'courtuser', password: 'court12' })
+    });
+    check('inscription mot de passe trop court => 400', r.status === 400, r.status);
+    r = await call('/api/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'type-user', password: 'mot-de-passe-type' })
+    });
+    r = await call('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'type-user', password: 'mot-de-passe-type' })
+    });
+    const typeCookie = cookieFrom(r);
+    const fileForm = (name, type, content) => {
+      const fd = new FormData();
+      fd.append('file', new Blob([content], { type }), name);
+      return fd;
+    };
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: typeCookie }, body: fileForm('malware.exe', 'application/octet-stream', 'MZ') });
+    check('extension .exe refusee => 415', r.status === 415, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: typeCookie }, body: fileForm('page.html', 'text/html', '<p>x</p>') });
+    check('extension .html refusee => 415', r.status === 415, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: typeCookie }, body: fileForm('image.svg', 'image/svg+xml', '<svg/>') });
+    check('image .svg refusee => 415', r.status === 415, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: typeCookie }, body: fileForm('note.html', 'text/plain', 'x') });
+    check('extension .html refusee meme en text/plain => 415', r.status === 415, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: typeCookie }, body: fileForm('archive.zip', 'application/zip', 'PK') });
+    check('archive .zip acceptee => 201', r.status === 201, r.status);
+    r = await call('/api/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'quota-user', password: 'mot-de-passe-quota' })
+    });
+    r = await call('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'quota-user', password: 'mot-de-passe-quota' })
+    });
+    const quotaCookie = cookieFrom(r);
+    let allOk = true;
+    for (let i = 0; i < 10; i++) {
+      r = await call('/api/files', { method: 'POST', headers: { Cookie: quotaCookie }, body: fileForm('f' + i + '.txt', 'text/plain', 'x') });
+      if (r.status !== 201) allOk = false;
+    }
+    check('10 premiers fichiers acceptes (quota)', allOk, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: quotaCookie }, body: fileForm('f11.txt', 'text/plain', 'x') });
+    check('11e fichier refuse => 403', r.status === 403, r.status);
+    r = await call('/api/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'quota-gros', password: 'mot-de-passe-gros' })
+    });
+    r = await call('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'quota-gros', password: 'mot-de-passe-gros' })
+    });
+    const grosCookie = cookieFrom(r);
+    const gros = new Uint8Array(11 * 1024 * 1024);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: grosCookie }, body: fileForm('a.bin', 'application/octet-stream', gros) });
+    check('gros fichier 11 Mo refuse par type => 415', r.status === 415, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: grosCookie }, body: fileForm('a.txt', 'text/plain', gros) });
+    check('gros fichier 11 Mo accepte', r.status === 201, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: grosCookie }, body: fileForm('b.txt', 'text/plain', gros) });
+    check('2e gros fichier accepte (22 Mo)', r.status === 201, r.status);
+    r = await call('/api/files', { method: 'POST', headers: { Cookie: grosCookie }, body: fileForm('c.txt', 'text/plain', gros) });
+    check('3e gros fichier refuse (33 Mo > 30 Mo) => 413', r.status === 413, r.status);
+
     console.log('# Gestion des comptes + parametres');
     r = await call('/api/users', { headers: { Cookie: adminCookie } });
     check('admin liste les comptes', r.status === 200 && r.data.users.length >= 2, r.data);
@@ -302,7 +368,7 @@ async function main() {
     r = await call('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'paul', password: 'bourdon-2026' })
+      body: JSON.stringify({ username: 'paul', password: 'mot-de-passe-admin-test' })
     });
     check('ancien mot de passe refuse', r.status === 401);
     r = await call('/api/login', {
@@ -313,13 +379,64 @@ async function main() {
     check('nouveau mot de passe accepte', r.status === 200);
     await call('/api/settings', {
       method: 'POST', headers: { Cookie: cookieFrom(r), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword: 'bourdon-2026' })
+      body: JSON.stringify({ newPassword: 'mot-de-passe-admin-test' })
     });
 
     r = await call('/api/logout', { method: 'POST', headers: { Cookie: userCookie } });
     check('deconnexion ok', r.status === 200);
     r = await call('/api/session', { headers: { Cookie: userCookie } });
     check('session detruite apres deconnexion', r.data.loggedIn === false, r.data);
+    console.log('# Invalidation de sessions');
+    r = await call('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'paul', password: 'mot-de-passe-admin-test' })
+    });
+    const sessionA = cookieFrom(r);
+    check('session A ouverte', r.status === 200 && !!sessionA, r.status);
+    r = await call('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'paul', password: 'mot-de-passe-admin-test' })
+    });
+    const sessionB = cookieFrom(r);
+    check('session B ouverte (2e appareil)', r.status === 200 && !!sessionB, r.status);
+    r = await call('/api/settings', {
+      method: 'POST', headers: { Cookie: sessionA, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'mdp-temporaire-1' })
+    });
+    check('changement de mot de passe', r.status === 200, r.status);
+    r = await call('/api/session', { headers: { Cookie: sessionB } });
+    check('session B invalidee apres changement de mot de passe', r.data.loggedIn === false, r.data);
+    r = await call('/api/session', { headers: { Cookie: sessionA } });
+    check('session courante (A) conservee', r.data.loggedIn === true, r.data);
+    r = await call('/api/settings', {
+      method: 'POST', headers: { Cookie: sessionA, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'mot-de-passe-admin-test' })
+    });
+    check('mot de passe restaure', r.status === 200, r.status);
+    r = await call('/api/settings', {
+      method: 'POST', headers: { Cookie: sessionA, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ logoutAll: true })
+    });
+    check('deconnexion partout => 200', r.status === 200 && r.data.loggedOut === true, r.data);
+    r = await call('/api/session', { headers: { Cookie: sessionA } });
+    check('toutes les sessions fermees apres logoutAll', r.data.loggedIn === false, r.data);
+
+    console.log('# Anti brute force');
+    const statuses = [];
+    for (let i = 0; i < 6; i++) {
+      r = await call('/api/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'bf-cible', password: 'mauvais-' + i })
+      });
+      statuses.push(r.status);
+    }
+    check('les 3 premiers echecs => 401', statuses.slice(0, 3).every((s0) => s0 === 401), statuses);
+    check('blocage apres 5 echecs => 429', statuses.includes(429), statuses);
+    r = await call('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'bf-cible', password: 'mot-de-passe-admin-test' })
+    });
+    check('login correct refuse pendant le blocage => 429', r.status === 429, r.status);
   } finally {
     server.kill();
   }

@@ -21,7 +21,8 @@ function binaryResponse(meta, base64, disposition) {
       'Content-Type': meta.type || 'application/octet-stream',
       'Content-Disposition': `${disposition}; filename="${String(meta.name || 'fichier').replace(/"/g, '')}"`,
       'Content-Length': String(bytes.byteLength),
-      'Cache-Control': 'no-store'
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
     }
   });
 }

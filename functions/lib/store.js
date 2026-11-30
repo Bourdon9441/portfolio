@@ -1,7 +1,6 @@
 import { DEFAULT_PROJECTS } from './defaults.js';
 
 const SESSION_TTL = 60 * 60 * 24;
-const INITIAL_ADMIN = { username: 'paul', password: 'bourdon-2026' };
 export const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 export function json(data, status = 200) {
@@ -51,13 +50,21 @@ export function validUsername(username) {
 export async function getUsers(env) {
   const raw = await env.DB.get('users');
   if (raw) return JSON.parse(raw);
+  const initialPassword = env.ADMIN_INITIAL_PASSWORD;
+  if (!initialPassword) {
+    console.error(
+      '[SECURITE] Aucun utilisateur en base et secret ADMIN_INITIAL_PASSWORD absent. ' +
+      'Aucun compte cree. Commande : npx wrangler secret put ADMIN_INITIAL_PASSWORD'
+    );
+    return [];
+  }
   const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
   const users = [
     {
       id: crypto.randomUUID(),
-      username: INITIAL_ADMIN.username,
+      username: 'paul',
       salt,
-      hash: await hashPassword(INITIAL_ADMIN.password, salt),
+      hash: await hashPassword(String(initialPassword), salt),
       role: 'admin',
       createdAt: new Date().toISOString()
     }
@@ -140,8 +147,24 @@ export async function destroySession(request, env) {
   if (token) await env.DB.delete('session:' + token);
 }
 
+// Supprime toutes les sessions d'un utilisateur (sauf keepToken si fourni).
+export async function destroySessionsFor(env, userId, keepToken) {
+  const list = await env.DB.list({ prefix: 'session:' });
+  for (const key of list.keys || []) {
+    if (keepToken && key.name === 'session:' + keepToken) continue;
+    const raw = await env.DB.get(key.name);
+    if (!raw) { await env.DB.delete(key.name); continue; }
+    try {
+      const session = JSON.parse(raw);
+      if (session.userId === userId) await env.DB.delete(key.name);
+    } catch (e) {
+      await env.DB.delete(key.name);
+    }
+  }
+}
+
 export function sessionCookie(token) {
-  return `session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL}`;
+  return `session=${token}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL}`;
 }
 
 export function clearCookie() {

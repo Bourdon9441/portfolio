@@ -25,7 +25,13 @@ Le site est en ligne sur `https://portfolio.<votre-sous-domaine>.workers.dev`, l
 
 Sur Cloudflare, tout est stocké dans le **KV** : comptes, sessions, messages, projets et fichiers (encodés en base64, 15 Mo max par fichier).
 
-Facultatif : variable d'environnement **`ADMIN_PASSWORD`** (Settings → Variables and Secrets) pour choisir le mot de passe initial (sinon : `bourdon-2026`).
+**Obligatoire au premier lancement** : définissez le secret du mot de passe admin initial, jamais écrit dans le code :
+
+```bash
+npx wrangler secret put ADMIN_INITIAL_PASSWORD
+```
+
+(Le compte `paul` n'est créé qu'à la première exécution sans utilisateurs, avec ce mot de passe. S'il est absent, aucun compte n'est créé et une erreur claire est journalisée.)
 
 ## Option B — Héberger sur le Raspberry Pi 4
 
@@ -51,7 +57,7 @@ Créez le tunnel et le nom de domaine sur https://one.dash.cloudflare.com/. Vous
 
 ### Comptes
 
-- **Admin** : identifiant `paul`, mot de passe initial `bourdon-2026` (ou la valeur de `ADMIN_PASSWORD` au premier démarrage). **Important : changez-le dès la première connexion** (`/admin` → onglet Réglages).
+- **Admin** : identifiant `paul`, mot de passe initial défini par le secret `ADMIN_INITIAL_PASSWORD` (Cloudflare) ou la variable `ADMIN_PASSWORD` (Docker), uniquement au tout premier démarrage. **Important : changez-le dès la première connexion** (`/admin` → onglet Réglages) — changer le mot de passe déconnecte les autres sessions, et un bouton « Déconnecter partout » ferme toutes les sessions du compte.
 - **Visiteurs** : ils créent eux-mêmes leur compte sur `/login` (onglet « Créer un compte »). Ils n'ont accès qu'à leur espace `/compte` : messagerie avec Paul et partage de fichiers. Ils ne voient ni les projets en édition, ni les autres comptes, ni les fichiers des autres.
 
 ## Structure
@@ -91,8 +97,12 @@ node test-cloudflare.mjs  # version Cloudflare
 
 ## Sécurité
 
-- Mots de passe stockés hachés (scrypt sur Node, PBKDF2-SHA256 sur Cloudflare), jamais en clair.
-- Sessions par cookie HttpOnly, expiration automatique après 24 h.
-- Protection anti force-brute sur la version Node : 5 tentatives, puis blocage de 5 minutes par IP.
+- Mots de passe stockés hachés (scrypt sur Node, PBKDF2-SHA256 sur Cloudflare), jamais en clair ; aucun mot de passe par défaut dans le code.
+- Sessions par cookie `HttpOnly; Secure; SameSite=Lax`, expiration automatique après 24 h.
+- Anti force-brute : 5 tentatives de connexion, puis blocage 15 minutes (par IP et par nom d'utilisateur).
+- Inscription : mot de passe de 8 caractères minimum.
+- Quota visiteurs : 10 fichiers et 30 Mo maximum par compte ; types acceptés : PDF, images (sauf SVG), texte et zip — les extensions `.html`, `.svg`, `.exe` sont toujours refusées.
+- Changement de mot de passe : invalide toutes les autres sessions du compte + bouton « Déconnecter partout ».
+- En-têtes : `X-Content-Type-Options: nosniff` sur les fichiers et images, CSP `default-src 'self'` sur toutes les pages, aucun `innerHTML` côté front.
 - Les comptes visiteurs ne peuvent ni lister les autres comptes, ni lire les messages des autres, ni accéder aux fichiers des autres (contrôles côté serveur sur chaque route).
 - Le compte admin ne peut pas être supprimé depuis l'interface.

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Connexion — Paul le Bourdon</title>
   <meta name="robots" content="noindex, nofollow" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'" />
   <meta name="theme-color" content="#000000" />
   <link rel="icon" href="assets/favicon-64.png" type="image/png" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -44,7 +45,8 @@
         <label for="reg-username">Choisir un nom d'utilisateur</label>
         <input id="reg-username" type="text" required minlength="3" maxlength="20" autocomplete="username" />
         <label for="reg-password">Choisir un mot de passe</label>
-        <input id="reg-password" type="password" required minlength="6" autocomplete="new-password" />
+        <input id="reg-password" type="password" required minlength="8" autocomplete="new-password" />
+        <span class="card-hint">8 caractères minimum.</span>
         <p style="color:#8B97AC;font-size:13px;margin-top:14px;">Avec un compte, vous pouvez m'écrire des messages et m'envoyer des fichiers. Rien d'autre.</p>
         <p id="register-error" class="form-error" hidden></p>
         <button type="submit" class="btn">Créer mon compte</button>
